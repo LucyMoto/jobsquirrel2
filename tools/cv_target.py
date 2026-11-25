@@ -170,6 +170,11 @@ def _text(item):
     return str(item.get("text", "")) if isinstance(item, dict) else str(item or "")
 
 
+def _location(lang):
+    """The candidate's location in the CV's language ("Rome, Italy" / "Roma, Italia")."""
+    return I18N.place_it(B._LOCATION) if lang == "it" else B._LOCATION
+
+
 def _body_pt():
     """Body font size from config/matching.json (cv.body_pt), else the original 8.5."""
     try:
@@ -190,7 +195,7 @@ def render_ats(data, path, body_pt=None):
     p = doc.add_paragraph(); p.paragraph_format.space_after = B.Pt(0)
     r = p.add_run(B.CVD_NAME); r.bold = True; r.font.size = B.Pt(pt + 7.5); r.font.color.rgb = B.DARK
     p = doc.add_paragraph(); p.paragraph_format.space_after = B.Pt(1)
-    r = p.add_run("  |  ".join(x for x in (B._EMAIL, B._PHONE, B._LOCATION, B._LINKEDIN, B._WEBSITE) if x))
+    r = p.add_run("  |  ".join(x for x in (B._EMAIL, B._PHONE, _location(lang), B._LINKEDIN, B._WEBSITE) if x))
     r.font.size = B.Pt(small); r.font.color.rgb = B.GREY
 
     def h(key):
@@ -285,7 +290,7 @@ def render_styled(data, path):
             ph.add_run().add_picture(B.HEADSHOT, width=B.Cm(3.3))
         except Exception:
             pass
-    contact = [x for x in (B._PHONE, B._EMAIL, B._LOCATION, B._WEBSITE, B._LINKEDIN, *B._OTHER_SITES) if x]
+    contact = [x for x in (B._PHONE, B._EMAIL, _location(lang), B._WEBSITE, B._LINKEDIN, *B._OTHER_SITES) if x]
     education = [_text(x) for x in field(data, "education") or []]
     certifications = [_text(x) for x in field(data, "certifications") or []]
     languages = [_text(x) for x in field(data, "languages") or []]

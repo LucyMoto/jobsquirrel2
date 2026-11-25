@@ -98,3 +98,12 @@ def test_institution_may_have_an_italian_form():
     assert "Uni, Roma" in cvdata._qual_line(q, "it") and "Uni, Rome" in cvdata._qual_line(q, "en")
     q["institution"] = "Example College London"
     assert "Example College London" in cvdata._qual_line(q, "it")
+
+
+def test_contact_line_location_follows_the_language(tmp_path):
+    (tmp_path / "it").mkdir()
+    (tmp_path / "en").mkdir()
+    it = _render(tmp_path / "it", {"key": "t", "lang": "it"})[1]
+    en = _render(tmp_path / "en", {"key": "t", "lang": "en"})[1]
+    assert "Roma, Italia" in it and "Rome, Italy" not in it
+    assert "Rome, Italy" in en and "Roma" not in en
