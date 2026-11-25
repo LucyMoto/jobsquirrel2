@@ -267,21 +267,28 @@ LOGISTICS = ("available", "immediately", "notice", "based", "citizenship",
              "relocation", "remote", "onsite", "on-site", "commute", "visa", "permit", "located")
 
 
+WORD = re.compile(r"[^\W_]+")      # accented letters belong to the word ("disponibilità")
+
+
 def check_duplication(letter_paras, errors, warnings):
     """Repeated logistics and repeated 4+ word phrases are hard fails; short repeats warn."""
-    words = re.findall(r"[a-z0-9]+", " ".join(_body_paragraphs(letter_paras)).lower())
+    body = " ".join(_body_paragraphs(letter_paras))
+    words = WORD.findall(body.lower())
+    italian = I18N.detect_lang(body) == "it"
+    logistics = I18N.LOGISTICS_IT if italian else LOGISTICS
+    stop = STOPWORDS | I18N.STOPWORDS["it"] if italian else STOPWORDS
     counts = {}
     for n in (2, 3, 4, 5):
         for i in range(len(words) - n + 1):
             gram = words[i:i + n]
-            content = [w for w in gram if w not in STOPWORDS and not w.isdigit()]
+            content = [w for w in gram if w not in stop and not w.isdigit()]
             if len(content) < max(2, n - 1) or max(len(w) for w in content) < 5:
                 continue
             counts[" ".join(gram)] = counts.get(" ".join(gram), 0) + 1
     for phrase, n in counts.items():
         if n < 2:
             continue
-        if any(tok in phrase for tok in LOGISTICS):
+        if any(tok in phrase for tok in logistics):
             errors.append(f"duplicated logistics in letter: '{phrase}' appears {n} times")
         elif len(phrase.split()) >= 4:
             errors.append(f"repeated phrase in letter: '{phrase}' appears {n} times (do not repeat; vary or cut it)")
@@ -293,8 +300,8 @@ def check_jd_echo(letter_paras, jd_text, errors, n=8):
     """Fail if the letter copies long verbatim runs from the job description."""
     if not jd_text:
         return
-    lw = re.findall(r"[a-z0-9]+", " ".join(_body_paragraphs(letter_paras)).lower())
-    jw = re.findall(r"[a-z0-9]+", jd_text.lower())
+    lw = WORD.findall(" ".join(_body_paragraphs(letter_paras)).lower())
+    jw = WORD.findall(jd_text.lower())
     jgrams = {" ".join(jw[i:i + n]) for i in range(len(jw) - n + 1)}
     hits = []
     for i in range(len(lw) - n + 1):

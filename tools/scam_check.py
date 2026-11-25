@@ -29,6 +29,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import i18n  # noqa: E402  Italian forms of the signals
+
 SCAM_DIR = ROOT / "state" / "scam"
 
 HARD_RULE = (
@@ -227,6 +230,8 @@ FREE_MAIL = {
     "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com",
     "msn.com", "yahoo.com", "yahoo.co.uk", "aol.com", "icloud.com", "me.com",
     "proton.me", "protonmail.com", "gmx.com", "gmx.de", "mail.com", "yandex.com",
+    "libero.it", "virgilio.it", "alice.it", "hotmail.it", "outlook.it", "live.it",
+    "yahoo.it", "tin.it", "inwind.it", "iol.it",
 }
 # Applicant-tracking and job-board domains are expected senders.
 ATS_DOMAINS = {
@@ -237,6 +242,7 @@ ATS_DOMAINS = {
     "personio.com", "personio.de", "hibob.com", "rippling.com",
     "avature.net", "icims.com", "taleo.net", "breezy.hr", "comeet.com",
     "greenhouse-mail.io", "msg.jobylon.com", "hire.lever.co", "successfactors.eu",
+    "infojobs.it", "intervieweb.it", "inrecruiting.com", "altamirahrm.com",
 }
 
 LEVELS = {"clear": 0, "low": 1, "medium": 2, "high": 3}
@@ -293,7 +299,7 @@ def _warning_context(body, start, end):
     right_candidates = [x for x in (body.find(". ", end), body.find("\n", end)) if x != -1]
     right = min(right_candidates) if right_candidates else len(body)
     sentence = body[left:right].lower()
-    return any(w in sentence for w in _WARNING_WORDS)
+    return any(w in sentence for w in _WARNING_WORDS + i18n.SCAM_WARNING_IT)
 
 
 def _is_ats(domain):
@@ -340,12 +346,14 @@ def scan(text, company="", sender="", reply_to="", subject="", links=None,
         found.append({"key": key, "level": level, "why": why,
                       "advice": advice, "match": str(match)[:160]})
 
+    plain = body.replace("\u2019", "'")      # same length: positions still match
     for sig in SIGNALS:
-        for m in re.finditer(sig["re"], body, re.I):
-            if _warning_context(body, m.start(), m.end()):
-                continue
-            add(sig["key"], sig["level"], sig["why"], sig["advice"], m.group(0))
-            break
+        for pattern in (sig["re"], i18n.SCAM_IT.get(sig["key"])):
+            for m in re.finditer(pattern, plain, re.I) if pattern else ():
+                if _warning_context(plain, m.start(), m.end()):
+                    continue
+                add(sig["key"], sig["level"], sig["why"], sig["advice"], m.group(0))
+                break
 
     domain = _email_domain(sender)
     system = _system_sender(sender)

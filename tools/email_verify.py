@@ -65,7 +65,7 @@ def main():
     if not query and args.domain:
         query = (f"newer_than:{args.days}d from:{args.domain} "
                  f"(verify OR verification OR confirm OR confirmation OR activate "
-                 f'OR "verification code" OR "confirm your email")')
+                 f'OR "verification code" OR "confirm your email" OR verifica OR conferma OR codice)')
     if not query:
         ap.error("provide --query or --domain")
 

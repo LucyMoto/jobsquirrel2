@@ -32,6 +32,7 @@ from email.utils import parsedate_to_datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import register as R
 import gmail_readonly as G
+import i18n  # noqa: E402
 import scam_check
 import email_triage as ET
 
@@ -285,7 +286,7 @@ SENDER_ALIASES = _load_aliases()
 # company in the body; they are not application correspondence. Drop them before
 # matching so they cannot create fake "reply needed" rows or steal a role.
 BULK_SUBJECT = re.compile(r"jobalerts?|job alerts?|newsletter|weekly insights|digest|"
-                          r"unsubscribe|promotions?|%\s*off|up to \d+%", re.I)
+                          r"unsubscribe|promotions?|%\s*off|up to \d+%|" + i18n.BULK_SUBJECT_IT, re.I)
 BULK_SENDER = re.compile(r"jobalerts?|job alerts?|linkedin.*(alert|notification)|"
                          r"newsletter|marketing|digest", re.I)
 

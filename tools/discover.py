@@ -16,6 +16,7 @@ import html
 import os
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gmail_readonly as G
@@ -95,7 +96,8 @@ def parse_subject(subject, body):
 
 def slug(s):
     out = []
-    for ch in s.lower():
+    # Accents are folded: the slug names files ("Società" -> "societa").
+    for ch in unicodedata.normalize("NFKD", s.lower()).encode("ascii", "ignore").decode():
         if ch.isalnum():
             out.append(ch)
         elif out and out[-1] != "-":

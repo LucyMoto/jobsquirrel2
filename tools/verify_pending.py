@@ -93,7 +93,8 @@ def main():
     query = args.query or (
         f"newer_than:{args.days}d (from:teamtailor-mail.com OR from:join.com OR "
         '"Complete the application" OR "Security code for your application" OR '
-        '"verify your email" OR "Activate your account")')
+        '"verify your email" OR "Activate your account" OR '
+        '"codice di verifica" OR "conferma la tua candidatura" OR "verifica il tuo indirizzo")')
 
     service = G.authenticate()
     resp = service.users().messages().list(userId="me", q=query, maxResults=60).execute()
