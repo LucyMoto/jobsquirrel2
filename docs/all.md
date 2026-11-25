@@ -27,7 +27,9 @@
 | 🛠️ **[WORKFLOW.md](WORKFLOW.md)** | The per-role procedure in detail. |
 | 🧪 **[ADAPTIVE-HARNESS.md](ADAPTIVE-HARNESS.md)** | The separate harness for unknown forms, its boundary and its recipes. |
 | 🤖 **[ATS-RECIPES.md](ATS-RECIPES.md)** | How each applicant-tracking system is driven. |
-| 📄 **[CV-CONTENT.md](CV-CONTENT.md)** | How a CV is written: two full pages, split compound bullets, delivery and team emphasis, no padding. |
+| 📄 **[CONFIGURATION.md](CONFIGURATION.md)** | The candidate's config files (`matching.json`, schema-2 `cv.json`, profile keys), the checks every application passes, languages and Windows notes. |
+| 📄 **[CV-CONTENT.md](CV-CONTENT.md)** | How a CV is written: page rules from config (1-2 pages by default for a configured candidate), split compound bullets, fact-checked claims, no padding. |
+| 📄 **[COVER-LETTER.md](COVER-LETTER.md)** | How a cover letter is written: the employer's needs first, career history as evidence, 250-350 words. |
 
 ## Understand it
 

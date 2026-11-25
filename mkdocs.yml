@@ -78,7 +78,9 @@ nav:
       - Run modes: RUN-MODES.md
       - Workflow: WORKFLOW.md
       - ATS recipes: ATS-RECIPES.md
+      - Configuration: CONFIGURATION.md
       - CV content: CV-CONTENT.md
+      - Cover letters: COVER-LETTER.md
   - Understand it:
       - Architecture: ARCHITECTURE.md
       - Knowledge base: KNOWLEDGE-BASE.md

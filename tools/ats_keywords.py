@@ -79,6 +79,18 @@ TECH_TERMS = [
     "cloud infrastructure", "distributed systems", "data extraction",
     "structured extraction", "financial data", "fintech", "ERP", "accounting",
     "payments", "banking", "healthcare", "medtech", "public sector",
+    # data science / statistics / BI / analytics (and Italian equivalents)
+    "R", "SAS", "SPSS", "Stata", "statistics", "statistical modelling", "statistical modeling",
+    "regression", "classification", "clustering", "forecasting", "time series", "PCA",
+    "machine learning", "scikit-learn", "XGBoost", "pandas", "NumPy", "Plotly", "Streamlit",
+    "data visualisation", "data visualization", "dashboards", "reporting", "KPIs",
+    "Power BI", "Tableau", "Looker", "Excel", "PostgreSQL", "MySQL", "ETL", "data quality",
+    "data cleaning", "data pipelines", "geospatial", "network analysis", "stakeholder management",
+    "process improvement", "analisi dei dati", "apprendimento automatico", "modellazione statistica",
+    "visualizzazione dei dati", "reportistica", "automazione", "miglioramento dei processi",
+    # generative AI / workflow automation
+    "LLM", "LLMs", "generative AI", "GenAI", "RAG", "LangChain", "LangGraph", "MCP", "AI agents",
+    "multi-agent", "OpenAI", "workflow automation", "n8n", "Zapier", "Make.com",
 ]
 
 STOP = set("""a an the and or for with to of in on at as by is are be we you they
@@ -101,7 +113,8 @@ HTTPS API CPU GPU RAM SSD IO N/A TBD WFH I/O
 YOU LL WE OUR THE AND FOR ARE NOT NEW ALL GET SEE WHY HOW WHO ITS YES NOW THIS
 THAT HAVE WILL WITH YOUR FROM THEY WHAT WHEN WHERE
 SEK EUR USD GBP NOK DKK CHF CAD AUD
-BCG GOT BACK""".split())
+BCG GOT BACK
+RAL CCNL SRL SPA S.P.A. SRLS IVA CV PMI ASL INPS INAIL TFR""".split())
 
 
 def clean_jd(jd_text):
@@ -180,7 +193,7 @@ def main():
         out_dir = os.path.dirname(args.out)
         if out_dir:
             os.makedirs(out_dir, exist_ok=True)
-        with open(args.out, "w") as fh:
+        with open(args.out, "w", encoding="utf-8") as fh:
             fh.write("# ATS keywords extracted from " + os.path.basename(args.jd) + "\n")
             fh.write("\n".join(keywords) + "\n")
         print(f"wrote {len(keywords)} keywords to {args.out}")

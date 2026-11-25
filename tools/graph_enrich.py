@@ -33,6 +33,13 @@ OUT = os.path.join(ROOT, "kb", "graphrag", "output")
 OVERLAY = os.path.join(ROOT, "kb", "graphrag", "enrichment.json")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+# The candidate's identity comes from config/profile.md (never hard-coded).
+import matching as _MATCH  # noqa: E402
+CANDIDATE = _MATCH.candidate_name() or "the candidate"
+_NAME_PARTS = [p for p in CANDIDATE.split() if p.isalpha() or "-" in p] or ["candidate"]
+SURNAME = _NAME_PARTS[-1].upper()
+NAME_RE = r"\b(" + "|".join(re.escape(p) for p in _NAME_PARTS) + r"|candidate)\b"
+
 
 def _load(name):
     import pandas as pd
@@ -111,10 +118,8 @@ def propose():
         proposals[p["id"]] = p
 
     # ---- 1. CV skills and technologies
-    try:
-        cv = json.load(open(os.path.join(ROOT, "config", "cv.json"), encoding="utf-8"))
-    except (OSError, ValueError):
-        cv = {}
+    import cvdata
+    cv = cvdata.load()
     def strings(x):
         if isinstance(x, str):
             yield x
@@ -134,7 +139,7 @@ def propose():
         ev = _article(cv_text[cv_text.lower().find(term.lower()):]) if term.lower() in cv_text.lower() else cv_text[:300]
         add({"id": _id("node", term), "kind": "node", "title": term.upper(),
              "type": "TECHNOLOGY", "description": f"{term} is listed in the candidate's ground-truth CV.",
-             "evidence": ev, "source": "config/cv.json", "related": "Peter Liam Hollas"})
+             "evidence": ev, "source": "config/cv.json", "related": CANDIDATE})
 
     # ---- 2. certifications
     for line in (cv.get("certifications") or []):
@@ -149,11 +154,11 @@ def propose():
                  "type": "CERTIFICATION",
                  "description": f"{name} is listed in the candidate's certifications.",
                  "evidence": str(line)[:400], "source": "config/cv.json",
-                 "related": "Peter Liam Hollas"})
+                 "related": CANDIDATE})
 
     # ---- 3. strong missing links from the candidate to high-impact work
     person = None
-    people = ents[ents["title"].astype(str).str.contains("HOLLAS", case=False, na=False)]
+    people = ents[ents["title"].astype(str).str.contains(SURNAME, case=False, na=False)]
     if len(people):
         person = people.sort_values("degree", ascending=False).iloc[0]
     if person is not None:
@@ -188,7 +193,7 @@ def propose():
             evidence, source = "", ""
             sentences = _sentences(str(r.description or ""))
             for s in sentences:
-                if re.search(r"\b(Peter|Hollas|candidate)\b", s, re.I) and t.lower() in s.lower():
+                if re.search(NAME_RE, s, re.I) and t.lower() in s.lower():
                     evidence = s
                     break
             if not evidence and str(r.description or "") and t.lower() in str(r.description).lower():
@@ -197,7 +202,7 @@ def propose():
                 for uid in (r.text_unit_ids if r.text_unit_ids is not None else []):
                     text = unit_text.get(str(uid), "")
                     for s in _sentences(text):
-                        if t.lower() in s.lower() and re.search(r"\b(Peter|Hollas|candidate)\b", s, re.I):
+                        if t.lower() in s.lower() and re.search(NAME_RE, s, re.I):
                             evidence = s
                             source = doc_title.get(unit_doc.get(str(uid), ""), "")
                             break

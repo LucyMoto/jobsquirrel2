@@ -24,6 +24,13 @@ OUT = os.path.join(ROOT, "kb", "graphrag", "output")
 EMB_URL = os.environ.get("EMBEDDINGS_URL", "http://127.0.0.1:11435")
 EMB_MODEL = os.environ.get("EMBED_MODEL", "nomic-embed-text")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# The candidate's identity comes from config/profile.md (never hard-coded).
+import matching as _MATCH  # noqa: E402
+CANDIDATE = _MATCH.candidate_name() or "the candidate"
+_NAME_PARTS = [p for p in CANDIDATE.split() if p.isalpha() or "-" in p] or ["candidate"]
+SURNAME = _NAME_PARTS[-1].upper()
+NAME_RE = r"\b(" + "|".join(re.escape(p) for p in _NAME_PARTS) + r"|candidate)\b"
 import ontology as ONT
 import sensitive as SENS
 try:
@@ -200,7 +207,7 @@ def relationships(q, limit):
              "rel": (_s(getattr(r, "relation_type", ""), 40) if has_rel else ""),
              "description": _s(r.description, 400)} for r in df.itertuples()]
     for r in _overlay_nodes(q, 20):
-        rows.append({"source": "Peter Hollas", "target": r["title"], "weight": 1,
+        rows.append({"source": CANDIDATE, "target": r["title"], "weight": 1,
                      "description": r["description"][:400]})
     return {"rows": rows[:limit]}
 
@@ -245,7 +252,7 @@ def _doc_map():
 
 def _clean_label(title, entity_titles=()):
     import re
-    t = re.sub(r"\bPeter\s+(Liam\s+)?Hollas\b", " ", title or "", flags=re.I)
+    t = re.sub(NAME_RE, " ", title or "", flags=re.I)
     t = re.sub(r"\b(community|and)\b", " ", t, flags=re.I)
     t = re.sub(r"[,;:]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip(" -.")
@@ -259,7 +266,7 @@ def _community_meta(comms, ents, docs, row):
     sub = ents[ents["id"].isin(uids)]
     if "degree" in sub.columns and len(sub):
         sub = sub.sort_values("degree", ascending=False)
-    names = [str(t) for t in sub["title"].tolist() if "HOLLAS" not in str(t).upper()]
+    names = [str(t) for t in sub["title"].tolist() if SURNAME not in str(t).upper()]
     sources = sorted({s for uid in uids for s in docs.get(uid, [])})[:10]
     return _clean_label(reports_title(int(row.community)), names[:3]), names[:3], sources
 
@@ -682,18 +689,15 @@ def _keywords_for(jd, ats_path=""):
 
 
 def _cv_data():
-    try:
-        with open(os.path.join(ROOT, "config", "cv.json"), encoding="utf-8") as fh:
-            data = json.load(fh)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    import cvdata
+    data = cvdata.load()
+    return data if isinstance(data, dict) else {}
 
 
 def _identity():
     out = {}
     try:
-        for line in open(os.path.join(ROOT, "config", "profile.md"),
+        for line in open(os.path.join(os.environ.get("JOBSQUIRREL_CONFIG_DIR") or os.path.join(ROOT, "config"), "profile.md"),
                          encoding="utf-8", errors="ignore"):
             m = re.match(r"^\s*-\s*([^:]+):\s*(.+?)\s*$", line)
             if m:
@@ -897,7 +901,7 @@ def playground(key="", text="", hops=2, kind="cv"):
     covered = [k for k in keywords if matched.get(k)]
     gaps = [k for k in keywords if not matched.get(k)]
     top_seed = seeds[0] if seeds else ""
-    person = next((t for t in by_title if "HOLLAS" in str(t).upper()
+    person = next((t for t in by_title if SURNAME in str(t).upper()
                    and str(getattr(by_title[t], "type", "")).upper() == "PERSON"), "")
     if not person:
         person = next((t for t in by_title
@@ -976,11 +980,11 @@ def playground(key="", text="", hops=2, kind="cv"):
         orgs = doc_orgs
     profile_skills = skills[:6] or cap_titles[:6]
     if orgs:
-        add_sentence(f"{display_name} is a senior engineering leader with experience at "
+        add_sentence(f"{display_name} has experience at "
                      + ", ".join(orgs[:3]) + ".",
                      [person] + orgs[:3], "Profile", "")
     else:
-        add_sentence(f"{display_name} is a senior engineering leader with a connected record "
+        add_sentence(f"{display_name} has a connected record "
                      f"across engineering organisations.", [person], "Profile", "")
     add_sentence(f"Targeting {target}, with evidence in "
                  + (", ".join(profile_skills) if profile_skills else "the connected record") + ".",
@@ -1345,7 +1349,7 @@ def playground(key="", text="", hops=2, kind="cv"):
         top_skills = skill_titles[:5] or ["the connected record"]
         # Keep entity titles out of the prose: "strengths in Structural Causal
         # Inference" is a graph label, not a sentence a person would write.
-        summary1 = (f"{name_} is a senior engineering leader with experience at "
+        summary1 = (f"{name_} has experience at "
                     f"{', '.join(org_names[:3])}.")
         # A CV summary is about the candidate, not about how the graph matched.
         # Use the profile the candidate wrote for themselves, and leave the

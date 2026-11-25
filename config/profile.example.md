@@ -13,18 +13,31 @@ edit it. Keep the `- key: value` format, the tools parse it by key.
 - github / portfolio / website: https://yoursite.com
 - other websites (comma-separated):
 - CV file (docx): documents/archetypes/YOUR_CV.docx
+- file name prefix:
+
+Optional `file name prefix` (e.g. SURNAME_First) names the generated files;
+left empty, it is First_Last from the full name.
 
 ## Work authorisation and languages
 - right to work: Yes - no sponsorship required (or describe your situation)
 - citizenship / permits:
+- citizenship / permits (it):
 - languages (and honest level): English - native/fluent; OTHER - level
 - languages you do NOT speak (never apply to roles that require these):
 - driving licence:
 
 ## Availability and pay
+
+Optional: `citizenship / permits (it)` is the Italian wording for Italian letters.
+`letter closing note (en|it)` is your own closing sentence for letters to an
+employer in Italy; if it states availability, keep it consistent with
+`earliest start` (the practical paragraph then leaves availability out).
+
 - notice period: (e.g. none)
 - earliest start: (e.g. immediately)
 - planned holidays: (e.g. none)
+- letter closing note (en):
+- letter closing note (it):
 - contract rate (ex VAT): (only used for contract/consulting roles; leave blank if none)
 - salary target: (optional)
 

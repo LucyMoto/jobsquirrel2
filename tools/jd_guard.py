@@ -125,13 +125,13 @@ def fetch_http(url):
 def fetch_browser(url, server):
     base = [sys.executable, str(ROOT / "tools" / "camoufox_browser.py"),
             "--server", server.rstrip("/")]
-    r = subprocess.run(base + ["nav", url], capture_output=True, text=True, timeout=90)
+    r = subprocess.run(base + ["nav", url], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
     if r.returncode:
         raise ValueError((r.stdout + r.stderr).strip()[:300] or "browser navigation failed")
     # LinkedIn and several ATSs render the advert after the first paint. Give
     # the page a moment, then take the description element rather than the
     # navigation/footer shell.
-    subprocess.run(base + ["wait", "3500"], capture_output=True, text=True, timeout=30)
+    subprocess.run(base + ["wait", "3500"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     js = r"""(() => {
       const sels = ['.jobs-description-content__text', '.jobs-box__html-content',
         '[data-testid="job-description"]', '[class*="jobs-description"]',
@@ -142,7 +142,7 @@ def fetch_browser(url, server):
       }
       return document.body.innerText;
     })()"""
-    r = subprocess.run(base + ["eval", js], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(base + ["eval", js], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     try:
         out = json.loads(r.stdout)
     except ValueError:

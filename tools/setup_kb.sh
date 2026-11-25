@@ -11,6 +11,7 @@
 # it, grounding falls back to config/cv.json.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 KB="$ROOT/kb"
 GR="$KB/graphrag"
 HELP_CMD="python3 tools/kb_graphrag.py --check"
@@ -31,7 +32,9 @@ EOF
 
 find_graphrag() {
   if [ -n "${GRAPHRAG_BIN:-}" ] && [ -x "${GRAPHRAG_BIN}" ]; then echo "$GRAPHRAG_BIN"; return; fi
-  if [ -x "$ROOT/.venv-graphrag/bin/graphrag" ]; then echo "$ROOT/.venv-graphrag/bin/graphrag"; return; fi
+  for _g in "$ROOT/.venv-graphrag/Scripts/graphrag.exe" "$ROOT/.venv-graphrag/bin/graphrag"; do
+    [ -x "$_g" ] && { echo "$_g"; return; }
+  done
   if command -v graphrag >/dev/null 2>&1; then echo "graphrag"; return; fi
   echo ""
 }
@@ -103,17 +106,26 @@ if [ "${1:-}" = "--no-index" ]; then
   echo "  $gr index --root kb/graphrag"
   exit 0
 fi
+# Application-level spend limit (config/matching.json api_budget_usd): estimate
+# the indexing cost first and do not start if it would exceed what is left.
+"$PY" "$ROOT/tools/api_budget.py" --gate index --input "$GR/input" --record || {
+  echo "indexing NOT started: over the configured API budget (see above)."; exit 3; }
 echo "indexing (this can take many minutes and uses the LLM)..."
 "$gr" index --root kb/graphrag && echo "index complete." || echo "indexing failed — see kb/graphrag/logs/. Re-run to resume (completed steps are cached)."
 # Typing the edges is post-processing on the index, not part of GraphRAG's
 # extraction: without it every relationship is RELATED_TO and the selection
 # layer has nothing to reason about.
-if [ -x "$ROOT/.venv-graphrag/bin/python" ]; then
-  "$ROOT/.venv-graphrag/bin/python" "$ROOT/tools/graph_relations.py" --apply --quiet \
+# A separate .venv-graphrag is optional; one project venv with graphrag works too.
+GPY="$PY"
+for _c in "$ROOT/.venv-graphrag/Scripts/python.exe" "$ROOT/.venv-graphrag/bin/python"; do
+  [ -x "$_c" ] && { GPY="$_c"; break; }
+done
+if "$GPY" -c 'import graphrag' >/dev/null 2>&1; then
+  "$GPY" "$ROOT/tools/graph_relations.py" --apply --quiet \
     && echo "relations typed with the ontology" || echo "could not type relations (run tools/graph_relations.py)"
   # Merge the duplicates extraction always produces (same person twice, an
   # employer and its legal entities) so the graph does not show one thing twice.
-  "$ROOT/.venv-graphrag/bin/python" "$ROOT/tools/graph_dedupe.py" --apply --quiet 2>/dev/null \
+  "$GPY" "$ROOT/tools/graph_dedupe.py" --apply --quiet 2>/dev/null \
     && echo "duplicate entities merged" || echo "could not merge duplicates (run tools/graph_dedupe.py)"
 fi
 echo "verify with: $HELP_CMD"

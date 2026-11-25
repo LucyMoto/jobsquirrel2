@@ -51,7 +51,7 @@ def authenticate():
                 sys.exit(2)
             flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS, CALENDAR_SCOPES)
             creds = flow.run_local_server(port=0)
-        with open(TOKEN, "w") as f:
+        with open(TOKEN, "w", encoding="utf-8") as f:
             f.write(creds.to_json())
         os.chmod(TOKEN, 0o600)
         try:

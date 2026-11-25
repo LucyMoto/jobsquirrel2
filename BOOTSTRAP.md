@@ -36,7 +36,7 @@ bash tools/install.sh          # or: ./install.sh
 
 This creates a local virtualenv and installs the Python dependencies, **fetches
 the Camoufox browser**, installs **GraphRAG** (required for document generation),
-and checks for **LibreOffice** (which renders the styled PDF), telling the user
+and checks for **LibreOffice** (which converts the CV to PDF), telling the user
 how to install it if missing. Use `bash tools/install.sh --check` any time to see
 what is present. Confirm it finished before continuing.
 
@@ -119,7 +119,7 @@ bullet) with the user before moving on.
 python3 tools/build_archetypes.py
 ```
 
-This writes one 2-page CV (+ styled PDF) and one base letter per archetype into
+This writes one CV (+ PDF, unless `cv.deliver_pdf` is false) and one base letter per archetype into
 `documents/archetypes/`. Verify: `python3 tools/register.py --check`.
 
 ## Step 4: build the knowledge graph (explain + do it)

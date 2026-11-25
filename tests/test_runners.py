@@ -12,9 +12,17 @@ import platform
 import shutil
 import stat
 import subprocess
+import sys
 import time
 
 import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _links import link_dir  # noqa: E402
+
+pytestmark = pytest.mark.skipif(
+    os.name == "nt",
+    reason="POSIX-only: run_queue.sh / tools/compat need flock fd locks, fork and setsid; on Windows roles are prepared one at a time (AGENTS.md mode E)")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -38,7 +46,7 @@ def _exe(path, text):
 def _sandbox(tmp_path, queue, rows):
     root = tmp_path / "root"
     (root / "state").mkdir(parents=True)
-    os.symlink(os.path.join(ROOT, "tools"), root / "tools")
+    link_dir(os.path.join(ROOT, "tools"), root / "tools")
     (root / "state" / queue).write_text("".join("\t".join(r) + "\n" for r in rows))
     (tmp_path / "prompts").mkdir()
     bindir = tmp_path / "bin"

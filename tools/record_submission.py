@@ -77,7 +77,7 @@ def show(needle):
         print("no ledger yet:", rel(LEDGER))
         return
     needle = needle.lower()
-    with open(LEDGER, newline="") as fh:
+    with open(LEDGER, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     hits = [r for r in rows if needle in r["company"].lower() or needle in r["role"].lower()]
     if not hits:
@@ -99,7 +99,7 @@ def verify(needle):
         print("no ledger yet:", rel(LEDGER))
         return 1
     needle = needle.lower()
-    with open(LEDGER, newline="") as fh:
+    with open(LEDGER, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     hits = [r for r in rows if needle in r["company"].lower() or needle in r["role"].lower()]
     if not hits:
@@ -206,7 +206,7 @@ def main():
         return (r.get("company", "").strip().lower(), r.get("role", "").strip().lower(),
                 r.get("status", "").strip().upper(), r.get("cv_sha256", ""), r.get("letter_sha256", ""))
     if os.path.isfile(LEDGER) and not args.force:
-        with open(LEDGER, newline="") as fh:
+        with open(LEDGER, newline="", encoding="utf-8") as fh:
             existing = list(csv.DictReader(fh))
         this = (args.company.strip().lower(), (args.role or "").strip().lower(),
                 args.status.strip().upper(), cv_hash, letter_hash)
@@ -279,7 +279,7 @@ def main():
 
     os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
     new = (not os.path.isfile(LEDGER)) or os.path.getsize(LEDGER) == 0
-    with open(LEDGER, "a", newline="") as fh:
+    with open(LEDGER, "a", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=FIELDS)
         if new:
             writer.writeheader()
@@ -291,7 +291,8 @@ def main():
         import register as REG
         REG.upsert(args.company, args.role or "-", args.status.upper(), date,
                    args.ats, row["letter_file"],
-                   ("[forced] " if forced else "") + args.evidence)
+                   ("[forced] " if forced else "") + args.evidence,
+                   key=args.key or "", apply_url=args.url or "")
     except Exception as exc:  # never fail the record because of the register
         print(f"warning: could not update register: {exc}", file=sys.stderr)
 

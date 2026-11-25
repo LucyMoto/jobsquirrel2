@@ -18,13 +18,15 @@ import sys
 
 SYNONYM = re.compile(
     r"(cover(?:ing)? letter|motivation(?:al)? letter|letter of motivation|"
-    r"personal letter|ans[oö]kningsbrev|personlig\w* brev|motiveringsbrev|motivationsbrev)",
+    r"personal letter|ans[oö]kningsbrev|personlig\w* brev|motiveringsbrev|motivationsbrev|"
+    r"lettera di presentazione|lettera (?:di )?motivazion(?:e|ale)|lettera di accompagnamento)",
     re.I)
 
 OPTIONAL = re.compile(
     r"\b(optional|not required|not mandatory|no need|if you (?:wish|want|like)|"
     r"nice to have|meriterande|frivilligt?|ej obligatorisk|inte obligatorisk|"
-    r"om du vill|beh[oö]ver inte|no [^.]{0,40}?(?:required|needed|necessary))\b"
+    r"om du vill|beh[oö]ver inte|no [^.]{0,40}?(?:required|needed|necessary)|"
+    r"facoltativ[ao]|non (?:è )?(?:obbligatori[ao]|richiest[ao]|necessari[ao])|se lo desideri|gradit[ao])\b"
     r"|\b(?:without|utan|inget|ingen|ist[äa]llet f[oö]r|instead of)\b[^.]{0,60}?"
     r"(?:cover(?:ing)? letter|motivation(?:al)? letter|personlig\w* brev)"
     r"|(?:cover(?:ing)? letter|motivation(?:al)? letter|personlig\w* brev)[^.]{0,60}?"
@@ -37,7 +39,8 @@ NEGATED = re.compile(
 REQUIRED = re.compile(
     r"\b(required|mandatory|must|please (?:attach|include|upload|send)|"
     r"attach|enclose|upload|include|obligatorisk|kr[aä]vs|ska bifogas|"
-    r"bifoga|skicka (?:in|med))\b", re.I)
+    r"bifoga|skicka (?:in|med)|obbligatori[ao]|richiest[ao]|necessari[ao]|allegare|allega|"
+    r"inviare|invia|includere|si prega di allegare)\b", re.I)
 
 
 def _sentences(text: str):

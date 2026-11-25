@@ -30,6 +30,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import stateio
 import scam_check
 import letter_need
+import i18n
+import matching
 
 JD_DIR = os.path.join(ROOT, "state", "job-descriptions")
 ATS_DIR = os.path.join(ROOT, "state", "ats")
@@ -39,19 +41,36 @@ BRIEF_DIR = os.path.join(ROOT, "state", "briefs")
 LETTER_DIR = os.path.join(ROOT, "state", "letters")
 ARCH_DIR = os.path.join(ROOT, "documents", "archetypes")
 
-FAMILY_CV = {
-    "ai_ml": "Senior_AI_Engineer",
-    "data_science": "Senior_Data_Scientist",
-    "platform_devops": "AI_Platform_Engineer",
-    "systems_backend": "Systems_Backend_Engineer",
-    "security": "Security_AI_Cloud",
-    "leadership": "Engineering_Leadership",
-    "consulting": "Senior_IT_Consultant",
-}
+
+def _prefix():
+    """Archetype/application filename prefix ('First_Last' from config/profile.md)."""
+    import cv_builder
+    return cv_builder.CV_PREFIX
+
+
+def _archetypes():
+    import check_alignment
+    return check_alignment.ARCHETYPES
+
+
+def family_cv():
+    """Role family -> archetype key, from config/archetypes.json ('family' or inferred)."""
+    import check_alignment
+    out = {}
+    for a in _archetypes():
+        fam = check_alignment.archetype_family(a)
+        if fam and a.get("key") and fam not in out:
+            out[fam] = a["key"]
+    return out
+
+
+def arch_path(key):
+    return os.path.join(ARCH_DIR, f"{_prefix()}_CV_{key}.docx")
 
 
 def run(cmd, timeout=900):
-    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout)
 
 
 def sha(text: str) -> str:
@@ -97,65 +116,58 @@ def parse_role(jd_text: str, company: str, role: str):
 
 
 def title_archetype(role: str) -> str:
+    """The archetype whose configured title_terms best match the role title ('' if none)."""
     r = (role or "").lower()
-    if re.search(r"engineering manager|head of|director|vice president|\bvp\b|chief|\bcto\b|manager", r):
-        return "Engineering_Leadership"
-    if "data scien" in r or "machine learning scientist" in r:
-        return "Senior_Data_Scientist"
-    if "security" in r or "cyber" in r:
-        return "Security_AI_Cloud"
-    if "consultant" in r:
-        return "Senior_IT_Consultant"
-    if "architect" in r:
-        return "AI_Architect"
-    if "platform" in r:
-        return "AI_Platform_Engineer"
-    if "backend" in r or "systems" in r:
-        return "Systems_Backend_Engineer"
-    return ""
+    best, score = "", 0
+    for a in _archetypes():
+        hits = sum(1 for t in a.get("title_terms", []) if matching.term_count(r, t, "word"))
+        if hits > score:
+            best, score = a.get("key", ""), hits
+    return best
+
+
+def _all_archetype_docs():
+    pre = f"{_prefix()}_CV_"
+    if not os.path.isdir(ARCH_DIR):
+        return []
+    return sorted(os.path.join(ARCH_DIR, f) for f in os.listdir(ARCH_DIR)
+                  if f.startswith(pre) and f.endswith(".docx"))
 
 
 def archetype_for(jd: str, cv_arg: str, role: str = ""):
     candidates = []
     if cv_arg:
-        path = cv_arg if os.path.isabs(cv_arg) or cv_arg.endswith(".docx") else os.path.join(
-            ARCH_DIR, f"Peter_Hollas_CV_{cv_arg}.docx")
+        path = cv_arg if os.path.isabs(cv_arg) or cv_arg.endswith(".docx") else arch_path(cv_arg)
         if not os.path.exists(path):
             raise SystemExit(f"no archetype CV at {path}")
         candidates = [path]
     else:
-        # Prefer a title heuristic (an Engineering Manager is a leadership CV
-        # even when the ad is full of AI keywords), then fall back to the gate's
-        # family classification.
+        # Prefer the configured title hint, then the gate's family classification.
         hinted = title_archetype(role)
         if hinted:
-            candidates = [os.path.join(ARCH_DIR, f"Peter_Hollas_CV_{hinted}.docx")]
-        probe = os.path.join(ARCH_DIR, "Peter_Hollas_CV_Engineering_Leadership.docx")
-        r = run([sys.executable, "tools/check_alignment.py", "--cv", probe, "--jd", jd])
-        m = re.search(r"role family\s*:\s*([a-z_]+)", r.stdout + r.stderr)
-        family = m.group(1) if m else ""
-        key = FAMILY_CV.get(family)
-        if key and not candidates:
-            candidates = [os.path.join(ARCH_DIR, f"Peter_Hollas_CV_{key}.docx")]
+            candidates = [arch_path(hinted)]
+        docs = _all_archetype_docs()
+        if docs:
+            r = run([sys.executable, "tools/check_alignment.py", "--cv", docs[0], "--jd", jd])
+            m = re.search(r"role family\s*:\s*([a-z_]+)", r.stdout + r.stderr)
+            key = family_cv().get(m.group(1) if m else "")
+            if key and arch_path(key) not in candidates:
+                candidates.append(arch_path(key))
         if not candidates:
-            candidates = sorted(
-                os.path.join(ARCH_DIR, f) for f in os.listdir(ARCH_DIR)
-                if f.startswith("Peter_Hollas_CV_") and f.endswith(".docx"))
+            candidates = docs
     good = []
     for path in candidates:
         r = run([sys.executable, "tools/check_alignment.py", "--cv", path, "--jd", jd])
         if "RESULT: PASS" in (r.stdout + r.stderr):
             good.append(path)
-    if not good:
+            break
+    if not good and not cv_arg:
         # last resort: try every archetype once
-        if not cv_arg:
-            for path in sorted(
-                    os.path.join(ARCH_DIR, f) for f in os.listdir(ARCH_DIR)
-                    if f.startswith("Peter_Hollas_CV_") and f.endswith(".docx")):
-                r = run([sys.executable, "tools/check_alignment.py", "--cv", path, "--jd", jd])
-                if "RESULT: PASS" in (r.stdout + r.stderr):
-                    good.append(path)
-                    break
+        for path in _all_archetype_docs():
+            r = run([sys.executable, "tools/check_alignment.py", "--cv", path, "--jd", jd])
+            if "RESULT: PASS" in (r.stdout + r.stderr):
+                good.append(path)
+                break
     if not good:
         raise SystemExit("no CV archetype passes check_alignment for this role")
     return good[0]
@@ -174,7 +186,15 @@ def pack_score(pack: dict, terms):
     return sum(min(3, text.count(t)) for t in terms)
 
 
-def choose_base(key: str, terms):
+def choose_base(key: str, terms, lang: str = "en"):
+    """An earlier grounded pack in the same language to seed from ('' when none).
+
+    Packs are reused only when config/matching.json sets advisory bullet/profile
+    targets (the original workflow). Otherwise the seed comes from cv.json.
+    """
+    adv = matching.load().get("cv", {}).get("advisory", {})
+    if not adv.get("bullets") and not adv.get("profile_words"):
+        return "", {}
     best = None
     for name in os.listdir(CV_DIR):
         if not name.endswith(".json") or name.startswith("_"):
@@ -186,10 +206,12 @@ def choose_base(key: str, terms):
             data = json.load(open(p, encoding="utf-8"))
         except Exception:
             continue
+        if i18n.norm(data.get("lang")) != lang:
+            continue
         roles = data.get("experience") or []
         bullets = sum(len(e.get("bullets") or []) for e in roles)
         bullets += sum(len(g.get("bullets") or []) for e in roles for g in (e.get("groups") or []))
-        if bullets < 30 or len((data.get("profile") or "").split()) < 140:
+        if bullets < adv.get("bullets", 0) or len(str(data.get("profile") or "").split()) < adv.get("profile_words", 0):
             continue
         s = pack_score(data, terms)
         if best is None or s > best[0]:
@@ -210,7 +232,18 @@ def main() -> int:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--allow-scam", action="store_true",
                     help="continue despite a HIGH scam signal (you take the risk)")
+    ap.add_argument("--lang", choices=list(i18n.LANGS), default="",
+                    help="application language (default: the advert's language)")
+    ap.add_argument("--eligibility-override", default="",
+                    help="continue when eligibility is Unknown, recording why (the human confirmed it)")
     args = ap.parse_args()
+    import init_config
+    problems = init_config.validate_config()
+    if problems:
+        print("PREP FAIL: configuration is not valid:", file=sys.stderr)
+        for p in problems:
+            print(f"  - {p}", file=sys.stderr)
+        return 2
 
     key = re.sub(r"[^A-Za-z0-9._-]", "-", args.key).strip("-.")
     jd_path = args.jd or os.path.join(JD_DIR, f"{key}.md")
@@ -253,7 +286,28 @@ def main() -> int:
     # The KB context also carries the operator-provided skill evidence appended
     # by kb_graphrag.py, so new evidence must invalidate this cache too.
     company, role = parse_role(jd_text, args.company, args.role)
-    leadership = bool(re.search(r"engineering manager|head of|director|vice president|\bvp\b|chief|\bcto\b|manager", role, re.I))
+    lang = args.lang or i18n.detect_lang(jd_text)
+
+    # Fit report: technical, professional and eligibility, reported separately.
+    # Eligibility gates preparation: Ineligible -> CLOSED, Unknown -> BLOCKED.
+    import fit_report
+    fit = fit_report.evaluate(jd_text, role)
+    os.makedirs(fit_report.FIT_DIR, exist_ok=True)
+    with open(os.path.join(fit_report.FIT_DIR, f"{key}.json"), "w", encoding="utf-8") as fh:
+        json.dump(fit, fh, indent=2, ensure_ascii=False)
+    elig = fit["eligibility"]
+    why = "; ".join(f"{k}: {v['evidence']}" for k, v in elig["checks"].items() if v["status"] != "ok")
+    print(f"FIT technical={fit['technical']['label']} professional={fit['professional']['label']} "
+          f"eligibility={elig['label']}")
+    if elig["label"] == "Ineligible":
+        print(f"PREP STOP: ineligible ({why}). Record CLOSED with this reason.", file=sys.stderr)
+        return 4
+    if elig["label"] == "Unknown" and not args.eligibility_override:
+        print(f"PREP STOP: eligibility unclear ({why}). Record BLOCKED with this reason, "
+              "or re-run with --eligibility-override \"<what the human confirmed>\".", file=sys.stderr)
+        return 5
+    leadership = bool(re.search(r"engineering manager|head of|director|vice president|\bvp\b|chief|\bcto\b|"
+                                r"manager|responsabile|direttore|direttrice", role, re.I))
     kb_method = "hybrid" if leadership else "local"
     kb_level = "1" if leadership else "2"
     kb_digest = sha(jd_text + "\n\n" + evidence_text + f"\n{kb_method}:{kb_level}")
@@ -273,7 +327,15 @@ def main() -> int:
         mark(ats_path, digest)
 
     kb_path = os.path.join(KB_DIR, f"{key}.md")
-    if args.force or not fresh(kb_path, kb_digest):
+    import cvdata
+    index_built = os.path.isfile(os.path.join(ROOT, "kb", "graphrag", "output", "entities.parquet"))
+    if not index_built or os.environ.get("KB_MODE") == "structured":
+        # No knowledge graph (yet): ground the documents in the structured facts
+        # alone. config/cv.json is authoritative either way.
+        with open(kb_path, "w", encoding="utf-8") as fh:
+            fh.write(cvdata.context_markdown())
+        print("KB    structured facts only (GraphRAG index not built or KB_MODE=structured)")
+    elif args.force or not fresh(kb_path, kb_digest):
         r = run([sys.executable, "tools/kb_graphrag.py", "--jd", jd_path, "--out", kb_path,
                  "--method", kb_method, "--community-level", kb_level])
         if r.returncode:
@@ -282,7 +344,7 @@ def main() -> int:
         mark(kb_path, kb_digest)
 
     cv_path = archetype_for(jd_path, args.cv, role)
-    cv_key = os.path.basename(cv_path).replace("Peter_Hollas_CV_", "").replace(".docx", "")
+    cv_key = os.path.basename(cv_path).replace(f"{_prefix()}_CV_", "").replace(".docx", "")
 
     content_path = os.path.join(CV_DIR, f"{key}.json")
     source = ""
@@ -295,7 +357,7 @@ def main() -> int:
     elif os.path.exists(content_path) and not args.force:
         source = content_path
     else:
-        source, seed = choose_base(key, ats_terms(ats_path))
+        source, seed = choose_base(key, ats_terms(ats_path), lang)
         if source:
             seed.setdefault("key", key)
             with open(content_path, "w", encoding="utf-8") as fh:
@@ -304,9 +366,10 @@ def main() -> int:
         else:
             # canonical fallback from the base CV
             try:
+                os.environ["CV_LANG"] = lang
                 import cv_target as CT
                 data = CT._default_data(key)
-                data["company"], data["role"] = company, role
+                data["company"], data["role"], data["lang"] = company, role, lang
                 with open(content_path, "w", encoding="utf-8") as fh:
                     json.dump(data, fh, indent=2, ensure_ascii=False)
                     fh.write("\n")
@@ -320,6 +383,7 @@ def main() -> int:
     data["key"] = key
     data["company"] = company or data.get("company") or ""
     data["role"] = role or data.get("role") or ""
+    data["lang"] = lang
     with open(content_path, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
@@ -339,7 +403,11 @@ def main() -> int:
         fh.write(f"Archetype: {cv_key}\nCV: {cv_path}\nJD: {jd_path}\n")
         fh.write(f"ATS: {ats_path}\nKB: {kb_path}\nContent: {content_path}\nBase: {source}\n")
         fh.write(("Cover letter: required (" if letter_req else "Cover letter: not required (")
-                 + letter_why + ")\n\n")
+                 + letter_why + ")\n")
+        fh.write(f"Language: {lang}\n")
+        if elig["label"] == "Unknown":
+            fh.write(f"Eligibility override: {args.eligibility_override}\n")
+        fh.write("\n" + fit_report.render_md(fit) + "\n")
         fh.write("## Job description\n\n" + jd_text.strip() + "\n\n")
         found = stateio.resolve(kb_path) or kb_path
         fh.write("## Grounded context\n\n" + stateio.read_text(found).strip() + "\n")
@@ -347,9 +415,12 @@ def main() -> int:
     roles = data.get("experience") or []
     bullets = sum(len(e.get("bullets") or []) for e in roles)
     bullets += sum(len(g.get("bullets") or []) for e in roles for g in (e.get("groups") or []))
+    profile = data.get("profile") or ""
+    if isinstance(profile, dict):  # schema-2 packs store {text, facts}
+        profile = profile.get("text") or ""
     print(f"PREP ok key={key} archetype={cv_key}")
     print(f"CONTENT roles={len(roles)} bullets={bullets} "
-          f"profile={len((data.get('profile') or '').split())}w "
+          f"profile={len(profile.split())}w "
           f"skills={len(data.get('skills') or [])} selected={len(data.get('selected_work') or [])}")
     print(f"BRIEF {brief_path}")
     print(f"PACK  {content_path}")

@@ -34,13 +34,24 @@ import identity as ID
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stateio
 import cv_fill
+import i18n as I18N
 
 
 # Identity comes from config/profile.md (fallback config/profile.example.md).
 PROFILE = ID.parse()
 NAME = PROFILE.get("full name", "")
 CITY = (PROFILE.get("location (city, country)", "").split(",")[0] or "").strip().lower()
+# The letter's date line starts with the city, in Italian in an Italian letter ("Roma, ...").
+def date_cities(city):
+    """The city as a letter's date line may start with it: as given, and in Italian."""
+    city = city.strip().lower()
+    return {c for c in (city, I18N.place_it(city.title()).lower()) if c}
+
+
+CITIES = date_cities(CITY)
 CONTRACT_RATE = PROFILE.get("contract rate (ex vat)", "")
+# Engagements where a day rate may legitimately appear.
+CONTRACT_ENGAGEMENTS = ("contract", "contracting", "consulting", "consultant", "freelance", "freelancer")
 
 # Banned outright by the no-ai-slop skill (word-boundary matched).
 SLOP_WORDS = [
@@ -143,10 +154,14 @@ def check_cv(cv_paras, name, facts, corpus, errors, warnings):
         warnings += f_warn
 
 
+SALUTATIONS = tuple(s for lang in I18N.LANGS for s in I18N.SALUTATIONS[lang])
+CLOSINGS = tuple(c + "," for lang in I18N.LANGS for c in I18N.CLOSINGS[lang])
+
+
 def check_salutation(paras, expected, company, errors, warnings):
-    sals = [p.strip() for p in paras if p.strip().lower().startswith("dear ")]
+    sals = [p.strip() for p in paras if p.strip().lower().startswith(SALUTATIONS)]
     if not sals:
-        errors.append("no salutation line ('Dear ...')")
+        errors.append("no salutation line ('Dear ...' / 'Gentile ...', 'Spettabile ...')")
         return
     sal = sals[0]
     if expected and expected.lower() not in sal.lower():
@@ -184,6 +199,9 @@ def check_canonical(cv_text, letter_text, errors):
         for found, right in canonical.explain(text):
             errors.append(f"{label}: use '{right}' instead of '{found}' "
                           "(config/canonical-facts.json)")
+        for found, reason in canonical.forbidden(text):
+            errors.append(f"{label}: forbidden content '{found}': {reason} "
+                          "(config/canonical-facts.json)")
 
 
 def check_keywords(letter_paras, cv_text, keywords, min_cov, errors, warnings):
@@ -214,7 +232,7 @@ def check_claims(letter_paras, facts, corpus, errors, warnings):
 
 def check_rate(letter_paras, cv_text, engagement, rate, errors):
     """The configured contract rate must not appear in a full-time application."""
-    if str(engagement).lower() in ("contract", "contracting", "consulting", "consultant"):
+    if str(engagement).lower() in CONTRACT_ENGAGEMENTS:
         return
     if not (rate or "").strip():
         return
@@ -231,11 +249,11 @@ def _body_paragraphs(letter_paras):
         if not t:
             continue
         low = t.lower()
-        if low.startswith(("subject:", "dear ", "to:", "re:")):
+        if low.startswith(("subject:", "oggetto:", "to:", "re:") + SALUTATIONS):
             continue
-        if CITY and low.startswith(CITY + ","):
+        if any(low.startswith(c + ",") for c in CITIES):
             continue
-        if low in ("best regards,", "kind regards,", "sincerely,", "yours sincerely,"):
+        if low in CLOSINGS or low in ("sincerely,", "yours sincerely,"):
             continue
         if NAME and (t == NAME or t.upper() == NAME.upper()):
             continue
@@ -318,14 +336,16 @@ def main():
     ap.add_argument("--expected-salutation", default="")
     ap.add_argument("--company", default="")
     ap.add_argument("--min-coverage", type=float, default=0.6)
-    ap.add_argument("--engagement", default="fulltime", choices=["fulltime", "contract"],
-                    help="full-time roles must not carry a contract day rate (default fulltime)")
+    ap.add_argument("--engagement", default="fulltime",
+                    choices=["fulltime", "part-time", "contract", "freelance"],
+                    help="employee roles (full- or part-time) must not carry a contract day rate "
+                         "(default fulltime); freelance counts as contract")
     ap.add_argument("--answer", action="append", default=[],
                     help="free-text form answer file to validate against the authoritative CV")
     ap.add_argument("--warnings-as-errors", action="store_true")
-    ap.add_argument("--min-cv-fill", type=float, default=cv_fill.DEFAULT_MIN_FILL,
-                    help="minimum fill of the CV's last page (default 0.70); "
-                         "a two-page CV that stops halfway looks thin")
+    ap.add_argument("--min-cv-fill", type=float, default=None,
+                    help="minimum fill of the CV's last page (default: config/matching.json "
+                         "cv.min_fill; the page rules are shared with cv_target)")
     ap.add_argument("--no-cv-fill", action="store_true",
                     help="skip the page-fill check (e.g. a deliberately short CV)")
     ap.add_argument("--record", action="store_true",
@@ -377,16 +397,16 @@ def main():
     # A CV that renders to two half-empty pages reads as thin, whatever the
     # text says. Measure the rendered PDF that sits beside the .docx.
     if args.cv and not args.no_cv_fill:
-        pdf = os.path.splitext(args.cv)[0] + ".pdf"
+        pdf = cv_fill.pdf_for(args.cv)
         if os.path.isfile(pdf):
             ok, problems, m = cv_fill.assess(pdf, min_fill=args.min_cv_fill)
             if m:
                 print(f"  CV fill: {cv_fill.summary(m)}")
-                errors += [f"CV looks thin: {p}" for p in problems]
+                errors += [f"CV page check: {p}" for p in problems]
             else:
                 warnings.append("CV fill could not be measured (poppler-utils missing?)")
         else:
-            warnings.append("no rendered PDF beside the CV, so page fill was not checked")
+            warnings.append(f"no rendered PDF for the CV (expected {pdf}), so page fill was not checked")
 
     if args.answer:
         for path in args.answer:
@@ -402,7 +422,7 @@ def main():
     if args.keywords:
         keywords = [k.strip() for k in args.keywords.split(",") if k.strip()]
     if args.ats_keywords and os.path.isfile(args.ats_keywords):
-        with open(args.ats_keywords) as fh:
+        with open(args.ats_keywords, encoding="utf-8") as fh:
             keywords += [l.strip() for l in fh if l.strip() and not l.startswith("#")]
     check_keywords(letter_paras, cv_text, keywords, args.min_coverage, errors, warnings)
 

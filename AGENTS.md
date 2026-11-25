@@ -225,7 +225,7 @@ ask how they want to run, then do it. Full detail: `docs/RUN-MODES.md`.
 ```bash
 python3 tools/discover.py --queue              # LinkedIn job alerts -> queue
 python3 tools/email_opportunities.py --apply    # recruiter/contract leads
-python3 tools/prioritise_queue.py               # order most-senior-first
+python3 tools/prioritise_queue.py               # order per config/matching.json "seniority"
 ```
 
 **B. Review / Prepare** (generate documents, do NOT send, let the user review)
@@ -321,11 +321,17 @@ key=<slug-for-this-role>                 # e.g. company-role
 python3 tools/prepare_role.py --key <key> --company "<Company>" --role "<Role>"
 
 # (3) Read the brief and pack ONCE, then tailor the seed pack with `edit`:
-#     profile 150-180 words, tagline, skills, selected work and role bullets.
-#     Keep every role and every evidenced achievement; do not rewrite facts.
+#     profile, tagline, skills, selected work and role bullets, in the pack's
+#     "lang" (the advert's language). Each claim keeps its "facts": [ids] (it is
+#     validated against those facts by tools/claims.py). Select the most relevant
+#     evidence; config/cv.json keeps every fact. Never change a quantity, date,
+#     qualification, employment relationship or "estimated" qualifier.
+#     prepare_role stops (exit 4 = record CLOSED, 5 = record BLOCKED) when the fit
+#     report finds the role ineligible or eligibility unknown.
 #     prepare_role wrote state/letters/<key>.need from the advert. Only when it
 #     says "required:" write the letter prose to state/letters/<key>.json
-#     (headline, title, engagement, opening, fit). Most roles need no letter.
+#     (headline, title, engagement, opening, fit [, close]) following
+#     config/cover-letter.md (else docs/COVER-LETTER.md). Most roles need no letter.
 python3 tools/finalise_docs.py --key <key> --company "<Company>" --role "<Role>" \
     --jd state/job-descriptions/<key>.md --ats state/ats/<key>.txt \
     [--engagement contract] [--record-prepared]   # --record-prepared in REVIEW only
@@ -355,16 +361,28 @@ On any failure at (3): fix and re-run, never upload. On a wall at (4): record
 
 ## 5. Writing the documents (what "good" means)
 
-- **CV** (a *resume*, in US English): mirror the ad's language; include every role and
-  every evidenced achievement, with its metrics and technologies; ATS-safe (single
-  column for the .docx); fill **both** pages (last page at least 70% full, aim for
-  85-95%) without exceeding two. Split compound achievements into separate bullets,
-  and give every role a delivery bullet (what shipped, for whom, to what deadline or
-  scale) and a team bullet (who you led or coached, how the work kept moving) wherever
-  the record supports it - no padding, no invented outcomes. `cv_target.py` prints
-  `CONTENT` and `FILL`; the pre-submit gate fails a thin PDF. See `docs/CV-CONTENT.md`.
-- **Letter (only when required)**: name the company and role; in the candidate's voice; no shared or
-  AI-slop sentences; no duplicated logistics; only claims the CV supports.
+- **CV**: in the advert's language (English or Italian, the pack's `lang`); mirror
+  the ad's terms; ATS-safe single-column .docx, and the PDF is that same .docx
+  converted (the styled layout only with `--styled`). With `cv.deliver_pdf: false` in
+  `config/matching.json` no PDF is delivered: it is rendered to `state/pdf-check/` only
+  for the page and readability checks. File names start with the profile's
+  `file name prefix` (default `First_Last`). Priorities, in order: factual
+  accuracy, relevance, readability, then page count. Page rules, font size and any
+  advisory content targets come from `config/matching.json` (`cv.*`); the original
+  repository rules (exactly two full pages, 32-38 bullets) live in
+  `config/matching.example.json` and apply only to an unconfigured install. Never
+  pad; on overflow tighten layout and wording, then leave out the least relevant
+  bullets and projects. `finalise_docs.py` runs `claims.py` (every claim supported
+  by its cited fact ids) and `check_readability.py` (DOCX and PDF carry the pack, in
+  order) before the pre-submit gate. See `docs/CV-CONTENT.md`.
+- **Letter (only when required)**: follow the candidate's letter guide:
+  `config/cover-letter.md` if it exists, else `docs/COVER-LETTER.md`. It answers "what can this candidate do for the employer, and
+  why interview them?": lead with the value proposition, organise the body around the
+  employer's three main needs (need → capability → evidence → benefit), 250-350 words,
+  no CV recap. The career history is the evidence, not the message. Name the company and
+  role; in the candidate's voice; no shared or AI-slop sentences; no duplicated
+  logistics; only claims the CV supports. Give the candidate the positioning rationale
+  and verification flags in chat.
 - **Grounding**: draw facts from `state/kb-context/<key>.md` (GraphRAG) +
   `config/cv.json` + `config/profile.md`. When the KB says a requirement isn't
   evidenced, do not claim it.
@@ -437,7 +455,8 @@ Stop and ask (or record `MANUAL`/`BLOCKED`) when:
 - "Find new senior roles and feed the queue." → `discover.py`, optional web
   search, append to `state/queue.tsv`, `prioritise_queue.py`.
 - "Run the pipeline." → `PARALLEL=3 bash tools/run_queue.sh`; then `gmail_reconcile.py`.
-- "Apply to the most senior roles first." → already default (most-senior-first).
+- "Apply to the most senior roles first." → set `seniority.order` to
+  `most_senior_first` in `config/matching.json` (the example's default).
 - "Reconcile with email." → `python3 tools/gmail_reconcile.py --apply`.
 - "Show me the CV you'd send for X." → build it (steps 1-5) and show the text;
   don't submit until told / until eligible.

@@ -19,6 +19,7 @@
 #   bash tools/human_assist.sh --manual        # open each role in your real browser
 set -u
 ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 cd "$ROOT" || exit 1   # the prompts and the agent use repo-relative paths
 
 # Use the project venv (tools/install.sh) when there is one and none is active,
@@ -114,7 +115,7 @@ if ! curl -s -m 3 "$HUMAN_SERVER/health" >/dev/null 2>&1; then
   # camoufox may live outside the project venv, so start the server with an
   # interpreter that can actually import it.
   HUMAN_PY=""
-  for _p in python3 /usr/bin/python3 "$ROOT/.venv/bin/python3"; do
+  for _p in "$PY" python3 /usr/bin/python3; do
     command -v "$_p" >/dev/null 2>&1 || continue
     "$_p" -c 'import camoufox' >/dev/null 2>&1 && { HUMAN_PY="$_p"; break; }
   done

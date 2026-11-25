@@ -25,7 +25,7 @@ import letter_need
 
 
 def run(cmd):
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = (r.stdout or "") + (r.stderr or "")
     print(out.rstrip())
     return r.returncode, out
@@ -121,6 +121,17 @@ def main() -> int:
                      "--content", content, "--require-fill"])
         if rc:
             print("FINALISE FAIL: cv_target did not pass the fill check", file=sys.stderr)
+            return rc
+        # Every claim must be supported by the fact ids it cites, and the
+        # DOCX and PDF must both carry the whole pack, in order.
+        rc, _ = run([sys.executable, "tools/claims.py", "--pack", content])
+        if rc:
+            print("FINALISE FAIL: a claim is not supported by its cited facts (needs review)",
+                  file=sys.stderr)
+            return rc
+        rc, _ = run([sys.executable, "tools/check_readability.py", "--cv", cv, "--pack", content])
+        if rc:
+            print("FINALISE FAIL: the DOCX/PDF readability check did not pass", file=sys.stderr)
             return rc
     if need_letter:
         rc, _ = run([sys.executable, "tools/render_letter.py", "--key", key,

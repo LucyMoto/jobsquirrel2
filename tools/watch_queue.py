@@ -25,9 +25,13 @@ import re
 import select
 import subprocess
 import sys
-import termios
 import time
-import tty
+
+try:                      # POSIX terminal control; absent on Windows
+    import termios
+    import tty
+except ImportError:
+    termios = tty = None
 
 from rich import box
 from rich.console import Console, Group
@@ -48,7 +52,7 @@ CHROME = 9
 
 def read_pointer(name, default):
     try:
-        v = open(os.path.join(STATE, name)).read().strip()
+        v = open(os.path.join(STATE, name), encoding="utf-8").read().strip()
         if v:
             return v
     except OSError:
@@ -69,7 +73,7 @@ def active_paths(queue_arg):
 def load_tasks(qpath):
     tasks = []
     try:
-        with open(qpath) as f:
+        with open(qpath, encoding="utf-8") as f:
             for line in f:
                 line = line.rstrip("\n")
                 if not line or line.lstrip().startswith("#"):
@@ -84,7 +88,7 @@ def load_tasks(qpath):
 def done_set(dpath):
     s = set()
     try:
-        with open(dpath) as f:
+        with open(dpath, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if line:
@@ -393,14 +397,14 @@ def register_counts():
     if os.path.isfile(reg):
         try:
             r = subprocess.run([sys.executable, reg, "--stats"], cwd=ROOT,
-                               capture_output=True, text=True, timeout=10)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
             if r.returncode == 0:
                 text = r.stdout
         except (OSError, subprocess.SubprocessError):
             text = ""
     if not text:
         try:
-            text = open(os.path.join(STATE, "counts.md")).read()
+            text = open(os.path.join(STATE, "counts.md"), encoding="utf-8").read()
         except OSError:
             return ""
     parts = []
@@ -583,6 +587,15 @@ def main():
     if args.once or not sys.stdout.isatty():
         view.all_rows = True
         CONSOLE.print(build(args.queue, view))
+        return
+    if termios is None:   # Windows: live view without keyboard navigation
+        try:
+            with Live(build(args.queue, view), console=CONSOLE, screen=True, refresh_per_second=6) as live:
+                while True:
+                    time.sleep(args.interval)
+                    live.update(build(args.queue, view))
+        except KeyboardInterrupt:
+            pass
         return
 
     fd = sys.stdin.fileno()

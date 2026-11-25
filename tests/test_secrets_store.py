@@ -38,8 +38,8 @@ def test_set_get_mask_delete(tmp_path, monkeypatch):
     assert SS.get("agent", "OPENROUTER_API_KEY") == "sk-or-v1-abcdefghijklmnop"
     assert SS.mask("sk-or-v1-abcdefghijklmnop") == "sk-o…mnop"
     assert store.exists()
-    assert _mode(store) == 0o600
-    assert _mode(store.parent) == 0o700
+    assert os.name == "nt" or _mode(store) == 0o600
+    assert os.name == "nt" or _mode(store.parent) == 0o700
     raw = store.read_text()
     assert "sk-or-v1-abcdefghijklmnop" not in raw
     assert '"cipher": "AES-256-GCM"' in raw
@@ -114,7 +114,7 @@ def test_keyfile_fallback_and_wrong_key(tmp_path, monkeypatch):
     SS._KEY, SS._KEY_SOURCE = None, ""
     SS.put("agent", "A", "value-1234567890")
     keyfile = tmp_path / "config" / "secrets.key"
-    assert keyfile.exists() and _mode(keyfile) == 0o600
+    assert keyfile.exists() and (os.name == "nt" or _mode(keyfile) == 0o600)
     assert SS.check()["key_source"] == "keyfile"
     assert SS.get("agent", "A") == "value-1234567890"
 

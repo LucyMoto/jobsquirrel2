@@ -1,0 +1,48 @@
+[
+  {
+    "key": "Analyst",
+    "family": "data_analytics",
+    "title": "Data Analyst",
+    "title_terms": [
+      "data analyst",
+      "analyst"
+    ],
+    "headline": "Data Analyst",
+    "tagline": "SQL · Python",
+    "opening": "I am applying.",
+    "profile": "Analyst profile.",
+    "fit": "Fit.",
+    "skills": [
+      [
+        "Data",
+        "SQL, Python, Excel, reporting."
+      ]
+    ],
+    "tags": [
+      "analytics"
+    ]
+  },
+  {
+    "key": "Scientist",
+    "family": "data_science",
+    "title": "Data Scientist",
+    "title_terms": [
+      "data scientist",
+      "machine learning"
+    ],
+    "headline": "Data Scientist",
+    "tagline": "Forecasting · ML",
+    "opening": "I am applying.",
+    "profile": "Scientist profile.",
+    "fit": "Fit.",
+    "skills": [
+      [
+        "Modelling",
+        "forecasting, machine learning, Python."
+      ]
+    ],
+    "tags": [
+      "ds"
+    ]
+  }
+]

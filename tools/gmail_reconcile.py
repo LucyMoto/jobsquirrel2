@@ -490,12 +490,12 @@ def propose(current, category):
 def load_acks():
     if not os.path.exists(ACK_FILE):
         return []
-    with open(ACK_FILE) as f:
+    with open(ACK_FILE, encoding="utf-8") as f:
         return [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
 
 
 def add_ack(pattern):
-    with open(ACK_FILE, "a") as f:
+    with open(ACK_FILE, "a", encoding="utf-8") as f:
         f.write(pattern + "\n")
 
 
@@ -611,7 +611,7 @@ def _record_provenance(row, when, subject, sender):
     if letter:
         cmd += ["--letter", letter]
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=120).returncode == 0
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120).returncode == 0
     except Exception:
         return False
 

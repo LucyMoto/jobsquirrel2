@@ -107,7 +107,7 @@ def queue_keys(path):
     keys, urls = set(), set()
     if not os.path.isfile(path):
         return keys, urls
-    for line in open(path):
+    for line in open(path, encoding="utf-8"):
         line = line.rstrip("\n")
         if not line or line.startswith("#"):
             continue
@@ -140,6 +140,13 @@ def main():
     ap.add_argument("--browser-server", default=os.environ.get("CAMOUFOX_SERVER", ""),
                     help="optional Camoufox server for login-gated job pages")
     args = ap.parse_args()
+    import init_config
+    problems = init_config.validate_config()
+    if problems:
+        print("discover: configuration is not valid (fix it before discovering roles):", file=sys.stderr)
+        for p in problems:
+            print(f"  - {p}", file=sys.stderr)
+        return 2
     matcher = re.compile(args.match, re.I) if args.match else None
 
     svc = G.authenticate()
@@ -222,7 +229,7 @@ def main():
     if args.queue and ready:
         qpath = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state", "queue.tsv")
         n = 0
-        with open(qpath, "a") as fh:
+        with open(qpath, "a", encoding="utf-8") as fh:
             for j in ready:
                 co, key = qkey(j)
                 fh.write(f"{co}\t{j['title']}\t{j['link']}\t{args.cv}\tTBD\t{key}\n")
@@ -235,4 +242,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

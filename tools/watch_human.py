@@ -27,10 +27,10 @@ def load():
     q = os.path.join(STATE, "queue-human.tsv")
     d = os.path.join(STATE, "queue-human.done")
     cur = os.path.join(STATE, "human", "current.json")
-    done = {l.strip() for l in open(d) if l.strip()} if os.path.exists(d) else set()
+    done = {l.strip() for l in open(d, encoding="utf-8") if l.strip()} if os.path.exists(d) else set()
     rows = []
     if os.path.exists(q):
-        for line in open(q):
+        for line in open(q, encoding="utf-8"):
             if not line.strip() or line.startswith("#"):
                 continue
             f = (line.rstrip("\n").split("\t") + [""] * 6)[:6]
@@ -39,7 +39,7 @@ def load():
     st = {}
     if os.path.exists(cur):
         try:
-            st = json.load(open(cur))
+            st = json.load(open(cur, encoding="utf-8"))
         except Exception:
             st = {}
     return rows, done, st

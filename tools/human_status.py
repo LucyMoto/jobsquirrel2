@@ -31,13 +31,13 @@ def main():
     os.makedirs(DIR, exist_ok=True)
     if a.cmd == "get":
         try:
-            print(open(CUR).read())
+            print(open(CUR, encoding="utf-8").read())
         except OSError:
             print("{}")
         return
     rec = {"company": a.company, "role": a.role, "state": a.state,
            "note": a.note, "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    with open(CUR, "w") as f:
+    with open(CUR, "w", encoding="utf-8") as f:
         json.dump(rec, f)
     # Ping the user's desktop only when their action is actually required, so the
     # ONLY thing that ever interrupts them is a human challenge.
@@ -49,7 +49,7 @@ def main():
                            timeout=5)
         except Exception:
             pass
-    with open(HIST, "a") as f:
+    with open(HIST, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")
     print(f"{a.state}: {a.company} — {a.role}")
 

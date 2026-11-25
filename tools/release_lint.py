@@ -81,6 +81,10 @@ def _private_terms():
     name = ""
     try:
         cv = json.loads(_read(os.path.join(ROOT, "config", "cv.json")) or "{}")
+        if "facts" in cv:   # schema 2: lint the employers the legacy view exposes too
+            sys.path.insert(0, os.path.join(ROOT, "tools"))
+            import cvdata
+            cv = cvdata.legacy(cv)
         name = (cv.get("name") or "").strip()
         _add(terms, name)
         for exp in cv.get("experience") or []:

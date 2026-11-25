@@ -111,7 +111,7 @@ def _secret_tool(args, stdin: str = ""):
         return None
     try:
         r = subprocess.run(["secret-tool", *args], input=stdin, capture_output=True,
-                           text=True, timeout=5)
+                           text=True, encoding="utf-8", errors="replace", timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
     return r.stdout.strip() if r.returncode == 0 else None

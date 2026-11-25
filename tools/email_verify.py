@@ -19,6 +19,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gmail_readonly as G
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 
 def messages(query, max_results=5):
     service = G.authenticate()
@@ -41,10 +43,10 @@ def open_link(link):
     except FileNotFoundError:
         pass
     try:
-        r = subprocess.run(["python3", "tools/camoufox_browser.py", "--server",
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "camoufox_browser.py"), "--server",
                             os.environ.get("CAMOUFOX_SERVER", "http://127.0.0.1:9872"),
                             "nav", link],
-                           capture_output=True, text=True, timeout=45)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45)
         print("  camoufox:", (r.stdout or r.stderr).strip()[:200])
     except Exception:
         print("  open manually:\n   ", link)

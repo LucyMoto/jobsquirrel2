@@ -22,31 +22,49 @@ say "Jobsquirrel installer"
 say "  repo: $ROOT"
 
 # ---- python ----
-PY="${PYTHON:-python3}"
-have "$PY" || { say "ERROR: python3 not found on PATH"; exit 1; }
-say "  python: $PY ($("$PY" -c 'import sys;print("%d.%d"%sys.version_info[:2])'))"
+# PYTHON may be a path (spaces allowed) or a command with arguments ("py -3.13").
+if [ -n "${PYTHON:-}" ] && [ -x "${PYTHON}" ]; then
+  PYCMD=("$PYTHON")
+elif [ -n "${PYTHON:-}" ]; then
+  read -r -a PYCMD <<< "$PYTHON"
+else
+  PYCMD=(python3)
+  have python3 || PYCMD=(python)
+fi
+have "${PYCMD[0]}" || [ -x "${PYCMD[0]}" ] || { say "ERROR: ${PYCMD[*]} not found (set PYTHON=...)"; exit 1; }
+say "  python: ${PYCMD[*]} ($("${PYCMD[@]}" -c 'import sys;print("%d.%d"%sys.version_info[:2])'))"
 
 # Prefer an already-active venv; else create ./​.venv
-if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "${VIRTUAL_ENV}/bin/pip" ]; then
+# Windows venvs keep the interpreter in Scripts/, Unix ones in bin/.
+venv_py() { for c in "$1/Scripts/python.exe" "$1/bin/python"; do [ -x "$c" ] && { echo "$c"; return; }; done; }
+if [ -n "${VIRTUAL_ENV:-}" ] && [ -n "$(venv_py "$VIRTUAL_ENV")" ]; then
   VENV="$VIRTUAL_ENV"
-elif [ -x "$ROOT/.venv/bin/python" ]; then
-  VENV="$ROOT/.venv"
 else
   VENV="${VENV:-$ROOT/.venv}"
 fi
-VPY="$VENV/bin/python"; VPIP="$VENV/bin/pip"
+VPY="$(venv_py "$VENV")"
 
-if [ ! -x "$VPY" ]; then
+if [ -z "$VPY" ]; then
   if [ "$CHECK" = "1" ]; then
     say "  MISS: virtualenv ($VENV) — run without --check to create it"
   else
     say "  creating virtualenv: $VENV"
-    "$PY" -m venv "$VENV" || { say "ERROR: could not create venv (install python3-venv?)"; exit 1; }
+    "${PYCMD[@]}" -m venv "$VENV" || { say "ERROR: could not create venv (install python3-venv?)"; exit 1; }
+    VPY="$(venv_py "$VENV")"
   fi
+fi
+VPIP=("$VPY" -m pip)
+
+# Console output as UTF-8 in this venv (Windows consoles and pipes default to a
+# legacy code page, and the tools print Italian text and symbols such as '≥').
+if [ "$CHECK" = "0" ] && [ -n "$VPY" ]; then
+  SITE="$("$VPY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+  printf '%s\n' 'import sys; [s.reconfigure(encoding="utf-8", errors="replace") for s in (sys.stdout, sys.stderr) if hasattr(s, "reconfigure")]' \
+    > "$SITE/jobsquirrel_utf8.pth"
 fi
 
 # ---- python deps ----
-if [ -x "$VPIP" ]; then
+if [ -n "$VPY" ]; then
   if [ "$CHECK" = "1" ]; then
     "$VPY" -c "import docx"            >/dev/null 2>&1 && say "  OK    python-docx"        || say "  MISS  python-docx"
     "$VPY" -c "import googleapiclient" >/dev/null 2>&1 && say "  OK    google-api-client"   || say "  MISS  google-api-client"
@@ -54,8 +72,8 @@ if [ -x "$VPIP" ]; then
     "$VPY" -c "import graphrag"        >/dev/null 2>&1 && say "  OK    graphrag"             || say "  MISS  graphrag (required for document generation)"
   else
     say "  upgrading pip and installing dependencies (this can take a while)..."
-    "$VPIP" install -q --upgrade pip >/dev/null 2>&1 || true
-    if "$VPIP" install -q -r requirements.txt; then
+    "${VPIP[@]}" install -q --upgrade pip >/dev/null 2>&1 || true
+    if "${VPIP[@]}" install -q -r requirements.txt; then
       say "  OK    python deps installed"
     else
       say "  WARN  some dependencies failed — see the output above"
@@ -63,20 +81,20 @@ if [ -x "$VPIP" ]; then
     # graphrag (required for the knowledge base); install separately so we can report it
     "$VPY" -c "import graphrag" >/dev/null 2>&1 || {
       say "  installing graphrag (required for the knowledge base)..."
-      "$VPIP" install -q graphrag || say "  WARN  graphrag install failed (KB will be unavailable until it is installed)"
+      "${VPIP[@]}" install -q graphrag || say "  WARN  graphrag install failed (KB will be unavailable until it is installed)"
     }
   fi
 fi
 
 # ---- camoufox browser ----
-if [ "$CHECK" = "0" ] && [ -x "$VPY" ]; then
+if [ "$CHECK" = "0" ] && [ -n "$VPY" ]; then
   say "  fetching the Camoufox browser (one-off download)..."
   "$VPY" -m camoufox fetch >/dev/null 2>&1 && say "  OK    camoufox browser fetched" \
     || say "  WARN  camoufox fetch failed — retry: $VPY -m camoufox fetch"
 fi
 
 # ---- libreoffice (system) ----
-if have soffice; then
+if [ -n "$VPY" ] && "$VPY" -c "import sys; sys.path.insert(0, 'tools'); import sysbin; sys.exit(0 if sysbin.find_exe('soffice') else 1)" 2>/dev/null; then
   say "  OK    LibreOffice (soffice) present"
 else
   say "  MISS  LibreOffice (renders the styled PDF). Install one of:"
@@ -93,7 +111,7 @@ say "        (bash tools/embeddings.sh, needs llama.cpp; auto-selects CUDA/Metal
 
 say ""
 say "done. Next steps:"
-say "  1) configure:  python3 tools/init_config.py   (or let your AI agent run BOOTSTRAP.md)"
+say "  1) configure:  $VPY tools/init_config.py   (or let your AI agent run BOOTSTRAP.md)"
 say "  2) archetypes: $VPY tools/build_archetypes.py"
 say "  3) knowledge base (required): bash tools/setup_kb.sh --check"
 say "  4) accounts (browser/Gmail/…):  bash tools/setup_accounts.sh --check"

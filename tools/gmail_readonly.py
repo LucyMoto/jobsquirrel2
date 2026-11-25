@@ -93,7 +93,7 @@ def authenticate(force=False):
             flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS, SCOPES)
             creds = flow.run_local_server(port=0)
         os.makedirs(os.path.dirname(TOKEN), exist_ok=True)
-        with open(TOKEN, "w") as fh:
+        with open(TOKEN, "w", encoding="utf-8") as fh:
             fh.write(creds.to_json())
         os.chmod(TOKEN, 0o600)
         try:

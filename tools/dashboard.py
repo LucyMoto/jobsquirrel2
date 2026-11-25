@@ -130,7 +130,7 @@ def health(force=False):
     v, detail, checks, register = "unknown", "", [], {}
     try:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "doctor.py"), "--json"],
-                           cwd=ROOT, capture_output=True, text=True, timeout=60)
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         d = json.loads(r.stdout)
         checks = [{"name": str(c.get("name", "")), "status": str(c.get("status", "")),
                    "detail": str(c.get("detail", ""))} for c in d.get("checks", [])]
@@ -139,7 +139,7 @@ def health(force=False):
         # The register audit is part of health: a contradictory register is not
         # a healthy system, whatever the environment checks say.
         a = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "register.py"), "--audit"],
-                           cwd=ROOT, capture_output=True, text=True, timeout=60)
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         lines = (a.stdout or a.stderr or "").strip().splitlines()
         summary = next((l for l in reversed(lines) if "problem(s)" in l), "")
         m = re.search(r"(\d+)\s+problem", summary)
@@ -584,7 +584,7 @@ def draft_send(path, clear_action=False):
     try:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gmail_send.py"),
                             "--draft", d["path"]],
-                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=380)
+                           cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=380)
     except subprocess.TimeoutExpired:
         return {"error": "timed out (approval unanswered?)"}
     out = (r.stdout + "\n" + r.stderr).strip()
@@ -1221,10 +1221,11 @@ def _doc_text(path):
                 walk(t)
             t = "\n".join(x for x in out if x and x.strip())
         elif ext == ".pdf":
-            import shutil
-            exe = shutil.which("pdftotext")
+            import sysbin
+            exe = sysbin.find_exe("pdftotext")
             if exe:
-                r = subprocess.run([exe, path, "-"], capture_output=True, text=True, timeout=30)
+                r = subprocess.run([exe, "-enc", "UTF-8", path, "-"], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=30)
                 t = r.stdout or ""
         else:
             t = _read(path)
@@ -1465,7 +1466,7 @@ def match_score(key, cache=True):
         if os.path.isfile(cvpath):
             try:
                 r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "check_alignment.py"),
-                                    "--cv", cvpath, "--jd", jd], cwd=ROOT, capture_output=True, text=True, timeout=90)
+                                    "--cv", cvpath, "--jd", jd], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
                 out = ANSI.sub("", r.stdout + r.stderr)
                 res["alignment"] = ("PASS" if "RESULT: PASS" in out else
                                     "FAIL" if "RESULT: FAIL" in out else "?")
@@ -1577,7 +1578,7 @@ def ats_refresh(key):
     if not os.path.exists(jd):
         return {"error": f"no job description for {key}"}
     r = subprocess.run([sys.executable, "tools/ats_keywords.py", "--jd", jd, "--out", out],
-                       cwd=ROOT, capture_output=True, text=True)
+                       cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return {"error": (r.stdout + r.stderr).strip()[:300] or "keyword extraction failed"}
     _COV.pop(key, None)
@@ -2691,7 +2692,7 @@ CHAT_PID = os.path.join(LOGS, "dashboard-chat.pid")
 def _chat_pid_write(pid):
     try:
         os.makedirs(LOGS, exist_ok=True)
-        with open(CHAT_PID, "w") as fh:
+        with open(CHAT_PID, "w", encoding="utf-8") as fh:
             fh.write(str(pid))
     except OSError:
         pass
@@ -2700,7 +2701,7 @@ def _chat_pid_write(pid):
 def _chat_pid_read():
     """pid of the running chat turn, even if this dashboard process didn't spawn it."""
     try:
-        pid = int(open(CHAT_PID).read().strip())
+        pid = int(open(CHAT_PID, encoding="utf-8").read().strip())
     except (OSError, ValueError):
         return 0
     try:
@@ -2720,7 +2721,7 @@ def _chat_running():
 def chat_agent():
     try:
         r = subprocess.run(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"],
-                           cwd=ROOT, capture_output=True, text=True, timeout=10)
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         return (r.stdout or "").strip() or "?"
     except (OSError, subprocess.SubprocessError):
         return "?"
@@ -2821,7 +2822,7 @@ def _role_paths(key):
 def _role_pid(key):
     _, _, pidf = _role_paths(key)
     try:
-        pid = int(open(pidf).read().strip())
+        pid = int(open(pidf, encoding="utf-8").read().strip())
     except (OSError, ValueError):
         return 0
     try:
@@ -2926,7 +2927,7 @@ def _role_spawn(key, message, company, role):
     st = _ROLE.setdefault(_role_key(key), {"proc": None, "queue": []})
     st["proc"] = p
     try:
-        with open(pidf, "w") as fh:
+        with open(pidf, "w", encoding="utf-8") as fh:
             fh.write(str(p.pid))
     except OSError:
         pass
@@ -3203,7 +3204,7 @@ def agent_models(agent=""):
     if not agent:
         try:
             r = subprocess.run(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"],
-                               cwd=ROOT, capture_output=True, text=True, timeout=10)
+                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
             agent = (r.stdout or "").strip()
         except (OSError, subprocess.SubprocessError):
             agent = ""
@@ -3255,7 +3256,7 @@ def agent_models(agent=""):
                 models, source = [], f"OpenRouter (failed: {str(e)[:80]})"
     elif base == "opencode" and shutil.which("opencode"):
         try:
-            r = subprocess.run(["opencode", "models"], capture_output=True, text=True, timeout=40)
+            r = subprocess.run(["opencode", "models"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=40)
             models = [ln.strip() for ln in ANSI.sub("", r.stdout or "").splitlines()
                       if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]*", ln.strip() or "")]
             source = "opencode models"
@@ -3390,7 +3391,7 @@ def agent_config():
     which = ""
     try:
         r = subprocess.run(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"],
-                           cwd=ROOT, capture_output=True, text=True, timeout=10)
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         which = (r.stdout or "").strip()
     except (OSError, subprocess.SubprocessError):
         pass
@@ -4198,7 +4199,7 @@ def _act_save():
     try:
         _ACT["pid"] = _ACT["proc"].pid if _ACT.get("proc") else _ACT.get("pid", 0)
         json.dump({k: _ACT.get(k) for k in ("name", "offset", "t0", "pid", "roles")},
-                  open(ACT_FILE, "w"))
+                  open(ACT_FILE, "w", encoding="utf-8"))
     except OSError:
         pass
 
@@ -4526,7 +4527,7 @@ def stop_action():
     """Stop everything: no new tasks, and terminate the running action + queue runner."""
     try:
         os.makedirs(STATE, exist_ok=True)
-        with open(STOP_FILE, "w") as fh:
+        with open(STOP_FILE, "w", encoding="utf-8") as fh:
             fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} stop requested via dashboard\n")
     except OSError:
         pass
@@ -4547,7 +4548,7 @@ def pause_action(on):
     try:
         os.makedirs(STATE, exist_ok=True)
         if on:
-            with open(PAUSE_FILE, "w") as fh:
+            with open(PAUSE_FILE, "w", encoding="utf-8") as fh:
                 fh.write("paused via dashboard\n")
         else:
             try:
@@ -4751,7 +4752,7 @@ def _ats_keywords_for(key):
     try:
         subprocess.run([sys.executable, os.path.join(ROOT, "tools", "ats_keywords.py"),
                         "--jd", jd, "--out", ats], cwd=ROOT,
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     except (OSError, subprocess.SubprocessError):
         return ""
     return ats if _present(ats) else ""
@@ -4830,7 +4831,7 @@ def graph_query(*args):
     env.pop("PYTHONPATH", None)      # the GraphRAG venv has its own interpreter/deps
     try:
         r = subprocess.run([py, GRAPH_TOOL, *[str(a) for a in args]], cwd=ROOT,
-                           capture_output=True, text=True, timeout=90, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, env=env)
         data = json.loads((r.stdout or "").strip() or "{}")
         if r.returncode != 0 and "error" not in data:
             data = {"error": (r.stderr or "graph read failed").strip()[-300:]}
@@ -4934,7 +4935,7 @@ def graph_play(key="", text="", hops=2, kind="cv"):
     env.pop("PYTHONPATH", None)
     try:
         r = subprocess.run([py, GRAPH_TOOL, "playground", key, str(hops), kind], cwd=ROOT,
-                           input=text, capture_output=True, text=True, timeout=90, env=env)
+                           input=text, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, env=env)
         data = json.loads((r.stdout or "").strip() or "{}")
         if r.returncode != 0 and "error" not in data:
             data = {"error": (r.stderr or "playground failed").strip()[-300:]}
@@ -4951,7 +4952,7 @@ def graph_role_evidence(key):
     env.pop("PYTHONPATH", None)
     try:
         r = subprocess.run([py, GRAPH_TOOL, "evidence", str(key)], cwd=ROOT,
-                           capture_output=True, text=True, timeout=90, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, env=env)
         return json.loads((r.stdout or "").strip() or "{}")
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         return {"error": f"{type(e).__name__}: {e}"}
@@ -4963,7 +4964,7 @@ def graph_semantic(q, limit=14):
     env.pop("PYTHONPATH", None)
     try:
         r = subprocess.run([py, GRAPH_TOOL, "semantic", str(q), str(limit)], cwd=ROOT,
-                           capture_output=True, text=True, timeout=90, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, env=env)
         return json.loads((r.stdout or "").strip() or "{}")
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         return {"error": f"{type(e).__name__}: {e}"}
@@ -4977,7 +4978,7 @@ def graph_ask(question, method="local"):
     try:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "kb_graphrag.py"),
                             "--text", question, "--method", method],
-                           cwd=ROOT, capture_output=True, text=True, timeout=240)
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
         out = (r.stdout or "").strip()
         if not out:
             return {"error": (r.stderr or "no answer").strip()[-600:]}
@@ -4992,7 +4993,7 @@ def graph_node(title):
     env.pop("PYTHONPATH", None)
     try:
         r = subprocess.run([py, GRAPH_TOOL, "node", str(title)], cwd=ROOT,
-                           capture_output=True, text=True, timeout=90, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, env=env)
         return json.loads((r.stdout or "").strip() or "{}")
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         return {"error": f"{type(e).__name__}: {e}"}
@@ -5056,7 +5057,7 @@ def graph_enrich_propose():
     env.pop("PYTHONPATH", None)
     try:
         r = subprocess.run([py, GRAPH_ENRICH, "propose"], cwd=ROOT,
-                           capture_output=True, text=True, timeout=120, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env)
         return json.loads((r.stdout or "").strip() or "{}")
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         return {"error": f"{type(e).__name__}: {e}"}
@@ -5071,7 +5072,7 @@ def graph_enrich_apply(ids):
     env.pop("PYTHONPATH", None)
     try:
         r = subprocess.run([py, GRAPH_ENRICH, "apply", "--ids", ",".join(ids)], cwd=ROOT,
-                           capture_output=True, text=True, timeout=120, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env)
         return json.loads((r.stdout or "").strip() or "{}")
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         return {"error": f"{type(e).__name__}: {e}"}
@@ -5099,7 +5100,7 @@ def kb_info():
     if time.time() - _kb_check["t"] > 30:
         try:
             r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "kb_graphrag.py"), "--check"],
-                               cwd=ROOT, capture_output=True, text=True, timeout=60)
+                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
             _kb_check.update(t=time.time(), text=ANSI.sub("", (r.stdout or "") + (r.stderr or "")).strip())
         except (OSError, subprocess.SubprocessError) as e:
             _kb_check.update(t=time.time(), text=f"check failed: {e}")
@@ -5182,7 +5183,7 @@ def kb_rebuild():
 def accounts():
     try:
         r = subprocess.run(["bash", os.path.join(ROOT, "tools", "setup_accounts.sh"), "--check"],
-                           cwd=ROOT, capture_output=True, text=True, timeout=60)
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         text = ANSI.sub("", (r.stdout or "") + (r.stderr or "")).strip()
     except (OSError, subprocess.SubprocessError) as e:
         text = f"check failed: {e}"

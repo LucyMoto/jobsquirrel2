@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysbin
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,10 +51,11 @@ def _write(out_dir, src, text, ext=".txt"):
 
 
 def from_pdf(path):
-    if shutil.which("pdftotext"):
+    pdftotext = sysbin.find_exe("pdftotext")
+    if pdftotext:
         tmp = path + ".pdftotext"
         try:
-            subprocess.run(["pdftotext", "-layout", path, tmp], check=True,
+            subprocess.run([pdftotext, "-enc", "UTF-8", "-layout", path, tmp], check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             txt = open(tmp, encoding="utf-8", errors="ignore").read()
         finally:
@@ -76,11 +78,27 @@ def from_docx(path):
     except ImportError:
         raise RuntimeError("python-docx not installed (pip install python-docx)")
     doc = Document(path)
-    return "\n".join(p.text for p in doc.paragraphs)
+    out = [p.text for p in doc.paragraphs]
+
+    def walk(table):  # table-based CV layouts keep most of their text in cells
+        for row in table.rows:
+            for cell in row.cells:
+                out.extend(p.text for p in cell.paragraphs)
+                for inner in cell.tables:
+                    walk(inner)
+
+    for t in doc.tables:
+        walk(t)
+    seen, lines = set(), []
+    for line in out:  # merged cells repeat their text; keep each paragraph once, in order
+        if line.strip() and line not in seen:
+            seen.add(line)
+            lines.append(line)
+    return "\n".join(lines)
 
 
 def from_office(path):
-    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    soffice = sysbin.find_exe("soffice")
     if not soffice:
         raise RuntimeError("LibreOffice (soffice) not found")
     outdir = os.path.dirname(os.path.abspath(path))

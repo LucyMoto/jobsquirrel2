@@ -1,0 +1,259 @@
+{
+  "_comment": "Synthetic test candidate's matching rules.",
+  "schema": 1,
+  "alignment": {
+    "match": "word",
+    "tie_policy": "unclassified",
+    "overlap_ratio": 0.5,
+    "families": {
+      "data_science": [
+        "data scientist",
+        "machine learning",
+        "statistic*",
+        "forecast*",
+        "previsione"
+      ],
+      "data_analytics": [
+        "data analyst",
+        "analytics",
+        "sql",
+        "reporting",
+        "dashboard*",
+        "reportistica"
+      ],
+      "software_engineering": [
+        "software engineer",
+        "backend",
+        "java"
+      ]
+    },
+    "must": {
+      "data_science": {
+        "ds(≥2)": [
+          "python",
+          "forecast*",
+          "machine learning",
+          "statistic*"
+        ]
+      },
+      "data_analytics": {
+        "an(≥2)": [
+          "sql",
+          "python",
+          "report*",
+          "excel"
+        ]
+      },
+      "software_engineering": {}
+    },
+    "accept": {
+      "data_science": [
+        "data_science",
+        "data_analytics"
+      ],
+      "data_analytics": [
+        "data_analytics",
+        "data_science"
+      ],
+      "software_engineering": [],
+      "unclassified": [
+        "data_analytics"
+      ]
+    },
+    "misfit_title": {},
+    "misfit_lang_title": [],
+    "unsupported_tokens": {},
+    "unsupported_unambiguous": [],
+    "strong_domain_phrases": {},
+    "lead_title": "",
+    "lead_title_scope": "title",
+    "framing_exclude": []
+  },
+  "seniority": {
+    "order": "file",
+    "ranks": []
+  },
+  "cv": {
+    "min_pages": 1,
+    "max_pages": 2,
+    "min_fill": 0.0,
+    "light_last_page": "info",
+    "body_pt": 10,
+    "min_body_pt": 9.5,
+    "advisory": {},
+    "profile_detail_terms": []
+  },
+  "engagements": [
+    "fulltime",
+    "contract",
+    "freelance",
+    "part-time"
+  ],
+  "synonyms": [
+    [
+      "forecasting",
+      "previsione"
+    ],
+    [
+      "reporting",
+      "reportistica"
+    ],
+    [
+      "machine learning",
+      "apprendimento automatico"
+    ]
+  ],
+  "eligibility": {
+    "based_in": "Rome, Italy",
+    "citizenships": [
+      "italy",
+      "united kingdom"
+    ],
+    "onsite_ok": [
+      "rome",
+      "roma",
+      "lazio"
+    ],
+    "remote_ok": [
+      "remote[^.\\n]{0,40}\\b(?:italy|italia)\\b",
+      "\\b(?:italy|italia)\\b[^.\\n]{0,40}\\b(?:remote|da remoto|smart working|full remote)\\b",
+      "\\b(?:any|all)\\s+(?:eu|european union|european)\\s+(?:country|countries|member states?)\\b",
+      "\\banywhere in (?:the )?(?:eu|european union)\\b",
+      "\\b(?:work|remote) from anywhere\\b",
+      "\\b(?:fully )?remote[^.\\n]{0,20}\\b(?:worldwide|anywhere in the world|global)\\b",
+      "\\bin tutta italia\\b",
+      "\\bda remoto\\b[^.\\n]{0,40}\\bitalia\\b"
+    ],
+    "remote_terms": [
+      "remote",
+      "fully remote",
+      "remote-first",
+      "da remoto",
+      "full remote",
+      "lavoro da remoto",
+      "smart working",
+      "telelavoro"
+    ],
+    "onsite_terms": [
+      "on-site",
+      "onsite",
+      "on site",
+      "in office",
+      "in-office",
+      "hybrid",
+      "ibrido",
+      "in sede",
+      "in presenza",
+      "presso la sede"
+    ],
+    "other_places": [
+      "milan",
+      "milano",
+      "turin",
+      "torino",
+      "naples",
+      "napoli",
+      "bologna",
+      "florence",
+      "firenze",
+      "genoa",
+      "genova",
+      "venice",
+      "venezia",
+      "verona",
+      "padua",
+      "padova",
+      "bari",
+      "palermo",
+      "catania",
+      "trieste",
+      "trento",
+      "bergamo",
+      "brescia",
+      "pisa",
+      "london",
+      "manchester",
+      "edinburgh",
+      "dublin",
+      "paris",
+      "berlin",
+      "munich",
+      "madrid",
+      "barcelona",
+      "lisbon",
+      "amsterdam",
+      "zurich",
+      "geneva",
+      "vienna",
+      "stockholm",
+      "copenhagen",
+      "brussels",
+      "new york",
+      "san francisco"
+    ],
+    "residence_required": [
+      "\\bmust (?:be|reside|live)[^.\\n]{0,25}\\b(?:based|resident|located|residing|living) in (?!(?:italy|italia|rome|roma|the eu|the european union)\\b)[a-z ]{2,30}",
+      "\\b(?:uk|us|u\\.s\\.|usa|german|french|spanish|dutch|irish)[- ]resident(?:s)? only\\b",
+      "\\bresiden(?:ce|t) in (?:the )?(?:uk|united kingdom|us|usa|united states|germany|france|spain|netherlands|ireland)\\b",
+      "\\bremote\\s*[\\(\\-–,:]\\s*(?:uk|united kingdom|us|usa|germany|france|spain|netherlands|ireland)\\s*\\)?\\s*(?:only)?\\b"
+    ],
+    "cross_border_restricted": [
+      "\\b(?:uk|us) payroll\\b",
+      "\\bwe (?:can ?not|cannot|are unable to) (?:hire|employ|sponsor) (?:outside|candidates outside|in other)\\b",
+      "\\bonly (?:hire|hiring|employ) (?:in|within) (?!(?:italy|italia|the eu)\\b)",
+      "\\bno (?:eor|employer of record)\\b",
+      "\\bmust (?:have|hold) (?:a )?(?:uk|us|german|french|dutch|swiss) (?:bank account|address|tax residency)\\b"
+    ],
+    "authorisation_ok": [
+      "right to work in (?:the )?(?:uk|united kingdom|eu|european union|italy|italia)",
+      "eu (?:citizen|citizenship|work permit)",
+      "permesso di soggiorno"
+    ],
+    "authorisation_excluded": [
+      "\\b(?:authori[sz]ed|eligible|permitted) to work in the (?:united states|us|u\\.s\\.)\\b",
+      "\\bus (?:citizen|citizenship|green card)\\b",
+      "\\b(?:security|government) clearance\\b",
+      "\\bsc (?:clearance|cleared)\\b",
+      "\\bdv (?:clearance|cleared)\\b"
+    ],
+    "language_required_excluded": [
+      "\\b(?:fluent|native|business[- ]level|professional|proficient|excellent|strong)\\b[^.\\n]{0,25}\\b(?:german|deutsch|tedesco|french|français|francese|spanish|español|spagnolo|dutch|portuguese|swedish|danish|norwegian|polish|japanese|chinese|mandarin|arabic|russian)\\b",
+      "\\b(?:german|deutsch|tedesco|french|français|francese|spanish|español|spagnolo|dutch|portuguese|swedish|danish|norwegian|polish|japanese|chinese|mandarin|arabic|russian)\\b[^.\\n]{0,25}\\b(?:c1|c2|fluent|fluency|native|madrelingua|fluente|required|essential|obbligatori[oa])\\b"
+    ],
+    "engagements_ok": [
+      "permanent",
+      "full-time",
+      "full time",
+      "part-time",
+      "part time",
+      "freelance",
+      "contract",
+      "contractor",
+      "consultant",
+      "fixed-term",
+      "temporary",
+      "internship",
+      "traineeship",
+      "graduate",
+      "junior",
+      "tempo indeterminato",
+      "tempo determinato",
+      "partita iva",
+      "collaborazione",
+      "stage",
+      "tirocinio",
+      "apprendistato"
+    ]
+  },
+  "api_budget_usd": 1.0,
+  "prices_usd_per_mtok": {
+    "gpt-4o-mini": {
+      "input": 0.15,
+      "output": 0.6
+    },
+    "text-embedding-3-small": {
+      "input": 0.02,
+      "output": 0.0
+    }
+  }
+}

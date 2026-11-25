@@ -43,7 +43,7 @@ def load_queue():
         p = os.path.join(ROOT, fn)
         if not os.path.exists(p):
             continue
-        for line in open(p):
+        for line in open(p, encoding="utf-8"):
             if not line.strip() or line.startswith("#"):
                 continue
             f = line.rstrip("\n").split("\t")
@@ -87,13 +87,13 @@ def main():
 
     # also route not-done QUEUE rows whose ATS flags automation (Ashby / LinkedIn) to manual
     def dset(path):
-        return {l.strip() for l in open(os.path.join(ROOT, path))} if os.path.exists(os.path.join(ROOT, path)) else set()
+        return {l.strip() for l in open(os.path.join(ROOT, path), encoding="utf-8")} if os.path.exists(os.path.join(ROOT, path)) else set()
     for fn, dpath in (("state/queue.tsv", "state/queue.done"),):
         p = os.path.join(ROOT, fn)
         if not os.path.exists(p):
             continue
         done = dset(dpath)
-        for line in open(p):
+        for line in open(p, encoding="utf-8"):
             if not line.strip() or line.startswith("#"):
                 continue
             f = (line.rstrip("\n").split("\t") + [""] * 6)[:6]
@@ -116,7 +116,7 @@ def main():
         final.append(row)
     if args.only:
         final = [r for r in final if args.only.lower() in r[5].lower()]
-    with open(os.path.join(ROOT, "state", "queue-human.tsv"), "w") as f:
+    with open(os.path.join(ROOT, "state", "queue-human.tsv"), "w", encoding="utf-8") as f:
         f.write("# human-assist queue — roles blocked only by a HUMAN step (CAPTCHA / Ashby re-check / cap reset)\n")
         f.write("# company\trole\turl\tcv\tletter\treason\n")
         for co, role, url, cv, letter, reason in final:

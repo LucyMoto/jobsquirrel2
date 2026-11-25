@@ -4,9 +4,15 @@ They are run by path, so these tests exercise them even where the real
 commands exist.
 """
 import os
+
+import pytest
 import subprocess
 import sys
 import time
+
+pytestmark = pytest.mark.skipif(
+    os.name == "nt",
+    reason="POSIX-only: run_queue.sh / tools/compat need flock fd locks, fork and setsid; on Windows roles are prepared one at a time (AGENTS.md mode E)")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COMPAT = os.path.join(ROOT, "tools", "compat")

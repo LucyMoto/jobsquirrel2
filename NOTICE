@@ -3,6 +3,13 @@ Copyright 2026 Jobsquirrel contributors
 
 This product includes software developed by the Jobsquirrel contributors.
 
+Modifications (2026): this fork changes files of the original Jobsquirrel
+distribution to add bilingual (English/Italian) documents, candidate rules as
+configuration (config/matching.json), a structured CV record with fact-level
+claim checks, a fit report, a DOCX/PDF readability check, employer-focused
+cover letters and Windows support. The changed files are listed in the git
+history; see README.md ("In this build") and docs/CONFIGURATION.md.
+
 Provided "AS IS", without warranty of any kind. You are responsible for
 complying with each site's terms of service and applicable law, and for keeping
 the human-in-the-loop safeguards. See DISCLAIMER.md for acceptable use and

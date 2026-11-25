@@ -143,3 +143,13 @@ def test_lead_brief_is_not_a_job_spec(reg):
 def test_profile_role_needs_no_advert(reg):
     row = R.upsert("Network Co", "Talent network", "PREPARED")
     assert row["status"] == "PREPARED"
+
+
+def test_jd_guard_uses_the_explicit_role_key(reg):
+    # The advert is saved under the queue key, not the generated company-role key.
+    ad = "# Ad\n\n" + ("We are looking for an experienced consultant to join our team. " * 8)
+    (reg / "job-descriptions" / "acme-analyst-queue-key.md").write_text(ad)
+    with pytest.raises(ValueError):
+        R.upsert("ExampleCorp", "Senior Analyst", "PREPARED")
+    R.upsert("ExampleCorp", "Senior Analyst", "PREPARED", key="acme-analyst-queue-key")
+    assert R.find_row("ExampleCorp", "Senior Analyst")["key"] == "acme-analyst-queue-key"

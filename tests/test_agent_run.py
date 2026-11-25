@@ -4,6 +4,8 @@ No agent is actually launched here; these exercise the resolver only, using a
 throwaway PATH so a real opencode/claude on the machine is never picked up.
 """
 import os
+
+import pytest
 import shutil
 import stat
 import subprocess
@@ -24,6 +26,7 @@ def _fake_bin(tmp_path, name):
 
 def _which(tmp_path, agent=None, extra_path=""):
     env = dict(os.environ)
+    env.pop("JOBSQUIRREL_CONFIG_DIR", None)   # sandbox has its own config/
     env.pop("AGENT", None)
     env["PATH"] = str(tmp_path) + os.pathsep + extra_path
     env["AGENT_CFG"] = str(tmp_path / "no-agent.json")
@@ -60,6 +63,7 @@ def test_which_errors_when_configured_agent_is_missing(tmp_path):
     assert "is not installed" in r.stderr
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX-only: agent_run.sh runs an extensionless shebang CLI")
 def test_secret_store_feeds_agent_env(tmp_path):
     import json
     agent = tmp_path / "mycli"
@@ -73,6 +77,7 @@ def test_secret_store_feeds_agent_env(tmp_path):
         "LOCAL_LLM_BASE_URL": "http://127.0.0.1:8080/v1"}}}
     (tmp_path / "secrets.json").write_text(json.dumps(store))
     env = dict(os.environ)
+    env.pop("JOBSQUIRREL_CONFIG_DIR", None)   # sandbox has its own config/
     env.pop("AGENT", None)
     env.pop("OPENROUTER_API_KEY", None)
     env.pop("LOCAL_LLM_BASE_URL", None)

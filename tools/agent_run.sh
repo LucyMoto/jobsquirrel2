@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 # Run one headless agent task with whichever coding-agent CLI is configured, so
 # the runners are not tied to one vendor.
 #

@@ -22,7 +22,7 @@ class FakeWQ:
 def test_log_items_include_metadata(tmp_path, monkeypatch):
     logs = tmp_path / "logs"
     logs.mkdir()
-    (logs / "plain.log").write_text("line\n", encoding="utf-8")
+    (logs / "plain.log").write_bytes(b"line\n")   # bytes: no CRLF on Windows
     with gzip.open(logs / "zipped.log.gz", "wt", encoding="utf-8") as fh:
         fh.write("old line\n")
 
@@ -40,7 +40,7 @@ def test_log_items_include_metadata(tmp_path, monkeypatch):
 def test_live_log_wins_over_packed_copy_and_is_marked_running(tmp_path, monkeypatch):
     logs = tmp_path / "logs"
     logs.mkdir()
-    (logs / "Acme-Engineer.log").write_text("live\n", encoding="utf-8")
+    (logs / "Acme-Engineer.log").write_bytes(b"live\n")   # bytes: no CRLF on Windows
     with gzip.open(logs / "Acme-Engineer.log.gz", "wt", encoding="utf-8") as fh:
         fh.write("packed\n")
 
