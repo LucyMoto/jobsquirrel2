@@ -131,3 +131,23 @@ def test_italian_letter_uses_italian_place_and_lower_case_after_the_colon(tmp_pa
     paras = _paras(tmp_path, monkeypatch, _role(employer_in_italy=False))
     assert paras[2].startswith("Rome, Italy")
     assert "I am available" in _practical(paras) or "I am based" in _practical(paras)
+
+
+def test_contact_details_may_share_the_line_with_the_name():
+    import check_documents as CD
+
+    def errors(*lines):
+        found = []
+        CD.check_identity(list(lines), "Jane Doe", found)
+        return found
+
+    tail = ("Finance", "", "Roma, 25 novembre 2026")
+    contact = "Roma  \t+39 333 1234567 \t jane@mail.test"
+    assert errors("JANE DOE \t" + contact, *tail) == []
+    assert errors("JANE DOE | " + contact, *tail) == []
+    assert errors("JANE DOE", "Finance", contact, "https://jane.test") == []
+    assert errors("JANE DOE", *tail)                                        # no contact details at all
+    assert errors("JANE DOE \tRoma \tjane@mail.test", *tail)              # no phone
+    assert errors("JANE DOE \tRoma \t+39 333 1234567", *tail)               # no email
+    assert errors("JANE DOEX \t" + contact, *tail)                          # not the exact name
+    assert errors("JANE DOE SMITH \t" + contact, *tail)

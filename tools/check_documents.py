@@ -111,21 +111,24 @@ def check_identity(paras, name, errors):
         errors.append("empty document")
         return
     head = paras[0].strip()
+    # The contact details may share the name's line, set apart by a tab, "|" or wide space.
+    rest = head[len(name):] if name and head.upper().startswith(name.upper()) else ""
+    inline = bool(re.match(r"\s*[\t|]|[ \u00a0]{2,}", rest))
     if not name or name.strip().lower() in PLACEHOLDER_IDENTITIES:
         errors.append("profile identity is a placeholder - set 'full name' in "
                       "config/profile.md (or profile.example.md)")
-    elif head.upper() != name.upper():
+    elif not inline and head.upper() != name.upper():
         errors.append(f"letterhead name is {head!r}, expected {name.upper()!r}")
     body = " ".join(paras)
     low = body.lower()
     for tok in PLACEHOLDERS:
         if tok in low:
             errors.append(f"placeholder token present: {tok!r}")
-    contact = paras[2] if len(paras) > 2 else ""
+    contact = rest if inline else paras[2] if len(paras) > 2 else ""
     links = paras[3] if len(paras) > 3 else ""
     if "@" not in contact or not re.search(r"\d{6,}", contact.replace(" ", "")):
         errors.append(f"contact line missing email/phone: {contact!r}")
-    if not links.strip():
+    if not inline and not links.strip():
         errors.append("links line is empty")
 
 
