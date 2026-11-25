@@ -107,12 +107,18 @@ def expected(pack, identity):
     # Rendered order: summary, skills, experience heading, the entries, then the rest.
     for h in heads[: heads.index("experience") + 1]:
         seq.append(("heading", i18n.heading(h, lang)))
+    previous = None
     for e in pack.get("experience", []) or []:
         for k in ("employer", "title", "dates"):
             if e.get(k):
                 ess.append((k, e[k]))
-        if e.get("employer"):
+        # The employer is printed once above consecutive roles (cv_target), so the
+        # later ones are placed by their title.
+        if e.get("employer") and e["employer"] != previous:
             seq.append(("employer", e["employer"]))
+        elif e.get("title"):
+            seq.append(("title", e["title"]))
+        previous = e.get("employer")
         bullets = list(e.get("bullets", []) or [])
         for g in e.get("groups", []) or []:
             bullets += list(g.get("bullets", []) or [])

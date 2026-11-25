@@ -215,11 +215,21 @@ def render_ats(data, path, body_pt=None):
             bullet(s)
     experience = field(data, "experience")
     h("experience")
+    previous = None
     for e in experience:
-        ep = doc.add_paragraph(); ep.paragraph_format.space_before = B.Pt(4); ep.paragraph_format.space_after = B.Pt(0)
-        r = ep.add_run(e.get("employer", "")); r.bold = True; r.font.size = B.Pt(pt + 1)
+        # Consecutive roles with one employer are listed under its name, printed once.
+        employer = e.get("employer", "")
+        repeated = bool(employer) and employer == previous
+        previous = employer
+        if not repeated:
+            ep = doc.add_paragraph(); ep.paragraph_format.space_before = B.Pt(4); ep.paragraph_format.space_after = B.Pt(0)
+            ep.paragraph_format.keep_with_next = True
+            r = ep.add_run(employer); r.bold = True; r.font.size = B.Pt(pt + 1)
         meta = "  |  ".join(x for x in (e.get("title", ""), e.get("dates", ""), e.get("location", "")) if x)
         mp = doc.add_paragraph(); mp.paragraph_format.space_after = B.Pt(2)
+        mp.paragraph_format.keep_with_next = True
+        if repeated:
+            mp.paragraph_format.space_before = B.Pt(4)
         rr = mp.add_run(meta); rr.italic = True; rr.font.size = B.Pt(small); rr.font.color.rgb = B.GREY
         for b in e.get("bullets", []):
             bullet(b)

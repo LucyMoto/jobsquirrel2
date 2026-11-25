@@ -74,3 +74,27 @@ def test_language_marked_not_default_is_left_out_but_still_citable():
     assert view["languages"] == ["English - native"]
     assert "lang-fr" in cvdata.index(doc)
     assert "only if relevant" in cvdata.context_markdown(doc)
+
+
+def test_consecutive_roles_share_one_employer_line(tmp_path):
+    def role(employer, title, dates):
+        return {"employer": employer, "title": title, "dates": dates, "location": "",
+                "bullets": [f"Worked as {title} with care and method."]}
+    lines = _render(tmp_path, {"key": "t", "lang": "en", "experience": [
+        role("Acme School", "Coordinator", "2010 - 2012"), role("Acme School", "Teacher", "2005 - 2010"),
+        role("Other Ltd", "Analyst", "2003 - 2005"), role("Acme School", "Assistant", "2001 - 2003")]})
+    assert lines.count("Acme School") == 2          # once per consecutive group
+    first = lines.index("Acme School")
+    assert lines[first + 1].startswith("Coordinator") and lines[first + 3].startswith("Teacher")
+    assert lines[first + 5] == "Other Ltd"
+    for title in ("Coordinator", "Teacher", "Analyst", "Assistant"):
+        assert sum(l.startswith(title + "  |  ") for l in lines) == 1
+
+
+def test_institution_may_have_an_italian_form():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+    import cvdata
+    q = {"name": "BSc", "institution": {"en": "Uni, Rome", "it": "Uni, Roma"}, "dates": "2011 - 2014"}
+    assert "Uni, Roma" in cvdata._qual_line(q, "it") and "Uni, Rome" in cvdata._qual_line(q, "en")
+    q["institution"] = "Example College London"
+    assert "Example College London" in cvdata._qual_line(q, "it")

@@ -199,7 +199,7 @@ def _skill_category(cat, lang):
 
 
 def _qual_line(q, lang):
-    parts = [pick(q.get("name"), lang), q.get("institution", ""), display_dates(q.get("dates", ""), lang)]
+    parts = [pick(q.get("name"), lang), pick(q.get("institution"), lang), display_dates(q.get("dates", ""), lang)]
     line = ", ".join(p for p in parts if p)
     grade = pick(q.get("grade"), lang)
     return f"{line} ({grade})" if grade else line

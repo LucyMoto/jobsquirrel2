@@ -87,3 +87,12 @@ def test_original_owner_marker_fails(rendered, monkeypatch):
     monkeypatch.setattr(canonical, "RULES", {"forbidden": [{"pattern": r"\bAcme\b", "reason": "marker"}]})
     errors, _, _ = CR.check(docx, pdf, PACK, IDENTITY)
     assert any("forbidden content" in e for e in errors)
+
+
+def test_roles_under_one_employer_are_ordered_by_title():
+    pack = {"lang": "en", "experience": [
+        {"employer": "Acme", "title": "Lead", "dates": "2010", "bullets": []},
+        {"employer": "Acme", "title": "Analyst", "dates": "2005", "bullets": []},
+        {"employer": "Other", "title": "Clerk", "dates": "2001", "bullets": []}]}
+    seq = [x for x in CR.expected(pack, {})[1] if x[0] != "heading"]
+    assert seq == [("employer", "Acme"), ("title", "Analyst"), ("employer", "Other")]
