@@ -40,6 +40,7 @@ import stateio  # noqa: E402  transparent gzip for state/ artifacts
 import scam_check  # noqa: E402  recruitment-scam signals
 import skill_context  # noqa: E402  readable missing-skill labels from the advert
 import secrets_store as SS  # noqa: E402  central 0600 store, outside the repo
+import winproc  # noqa: E402  start/check/stop background processes on every platform
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.environ.get("DASHBOARD_STATE", os.path.join(ROOT, "state"))
@@ -712,6 +713,8 @@ def queue_action(action, company, role):
         except Exception:
             pass
         return {"ok": f"{'unblocked' if action == 'unblock' else 're-queued'} {company} / {role}"}
+    if action == "human" and not CAN_SUBMIT:
+        return NO_SUBMIT
     if action == "human":
         # One role, one visible browser, everything pre-filled: the human only has
         # to clear the challenge and press Submit. The queue row carries the exact
@@ -735,16 +738,19 @@ def queue_action(action, company, role):
     return {"error": "unknown action"}
 
 
+# The runner only prepares documents on Windows (tools/run_queue.sh refuses the rest).
+CAN_SUBMIT = not winproc.WINDOWS
+NO_SUBMIT = {"error": "automatic submission is not available on Windows: prepare the documents, "
+                      "open the apply page and submit the application yourself"}
+
+
 def open_apply(company, role):
     """Open the employer's apply page in the operator's own browser."""
-    import shutil
     url, _, _, _ = _queue_fields(company, role)
     if not url:
         return {"error": "no apply URL recorded for this row"}
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
-    if not shutil.which(opener):
-        return {"error": f"{opener} not available"}
-    subprocess.Popen([opener, url], start_new_session=True)
+    if not winproc.open_url(url):
+        return {"error": "no browser could be opened"}
     return {"ok": f"opened {url}"}
 
 
@@ -2702,13 +2708,9 @@ def _chat_pid_read():
     """pid of the running chat turn, even if this dashboard process didn't spawn it."""
     try:
         pid = int(open(CHAT_PID, encoding="utf-8").read().strip())
+        return pid if winproc.alive(pid, os.path.getmtime(CHAT_PID)) else 0
     except (OSError, ValueError):
         return 0
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return 0
-    return pid
 
 
 def _chat_running():
@@ -2720,7 +2722,7 @@ def _chat_running():
 
 def chat_agent():
     try:
-        r = subprocess.run(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"],
+        r = subprocess.run(winproc.command(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"]),
                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         return (r.stdout or "").strip() or "?"
     except (OSError, subprocess.SubprocessError):
@@ -2757,17 +2759,7 @@ def chat_stop():
     _CHAT["queue"] = []
     pid = (_CHAT["proc"].pid if _CHAT.get("proc") and _CHAT["proc"].poll() is None
            else _chat_pid_read())
-    killed = False
-    if pid:
-        try:
-            os.killpg(os.getpgid(pid), signal.SIGTERM)
-            killed = True
-        except OSError:
-            try:
-                os.kill(pid, signal.SIGTERM)
-                killed = True
-            except OSError:
-                pass
+    killed = bool(pid) and winproc.stop(pid)
     _CHAT["proc"] = None
     try:
         os.remove(CHAT_PID)
@@ -2782,10 +2774,7 @@ def chat_new():
     pid = (_CHAT["proc"].pid if _CHAT.get("proc") and _CHAT["proc"].poll() is None
            else _chat_pid_read())
     if pid:
-        try:
-            os.killpg(os.getpgid(pid), signal.SIGTERM)
-        except OSError:
-            pass
+        winproc.stop(pid)
         _CHAT["proc"] = None
     try:
         os.remove(CHAT_PID)
@@ -2823,13 +2812,9 @@ def _role_pid(key):
     _, _, pidf = _role_paths(key)
     try:
         pid = int(open(pidf, encoding="utf-8").read().strip())
+        return pid if winproc.alive(pid, os.path.getmtime(pidf)) else 0
     except (OSError, ValueError):
         return 0
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return 0
-    return pid
 
 
 def _role_running(key):
@@ -2921,9 +2906,8 @@ def _role_spawn(key, message, company, role):
     env = agent_env(AGENT_JSON="1")
     if sid:
         env["AGENT_SESSION"] = sid
-    p = subprocess.Popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), prompt],
-                         cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT,
-                         start_new_session=True)
+    p = winproc.popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), prompt],
+                      cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT)
     st = _ROLE.setdefault(_role_key(key), {"proc": None, "queue": []})
     st["proc"] = p
     try:
@@ -2988,17 +2972,7 @@ def role_chat_stop(key):
     _ROLE.setdefault(k, {"proc": None, "queue": []})["queue"] = []
     pid = (_ROLE.get(k, {}).get("proc").pid if _ROLE.get(k, {}).get("proc")
            and _ROLE[k]["proc"].poll() is None else _role_pid(k))
-    killed = False
-    if pid:
-        try:
-            os.killpg(os.getpgid(pid), signal.SIGTERM)
-            killed = True
-        except OSError:
-            try:
-                os.kill(pid, signal.SIGTERM)
-                killed = True
-            except OSError:
-                pass
+    killed = bool(pid) and winproc.stop(pid)
     _ROLE.setdefault(k, {"proc": None, "queue": []})["proc"] = None
     try:
         os.remove(_role_paths(k)[2])
@@ -3203,7 +3177,7 @@ def agent_models(agent=""):
     agent = (agent or "").strip()
     if not agent:
         try:
-            r = subprocess.run(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"],
+            r = subprocess.run(winproc.command(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"]),
                                cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
             agent = (r.stdout or "").strip()
         except (OSError, subprocess.SubprocessError):
@@ -3390,7 +3364,7 @@ def agent_config():
     detected = [a for a in ("opencode", "claude") if shutil.which(a)]
     which = ""
     try:
-        r = subprocess.run(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"],
+        r = subprocess.run(winproc.command(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), "--which"]),
                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         which = (r.stdout or "").strip()
     except (OSError, subprocess.SubprocessError):
@@ -3853,9 +3827,8 @@ def _chat_spawn(message):
     env = agent_env(AGENT_JSON="1")
     if sid:
         env["AGENT_SESSION"] = sid                  # continue the same agent session
-    p = subprocess.Popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), prompt],
-                         cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT,
-                         start_new_session=True)
+    p = winproc.popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), prompt],
+                      cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT)
     _CHAT["proc"] = p
     _chat_pid_write(p.pid)
 
@@ -4223,7 +4196,7 @@ def action_alive():
     p = _ACT.get("proc")
     if p is not None:
         return p.poll() is None
-    return _pid_alive(_ACT.get("pid")) if _ACT.get("pid") else False
+    return winproc.alive(_ACT.get("pid"), _ACT.get("t0") or None)
 
 
 def action_log(n=100):
@@ -4293,8 +4266,8 @@ def _spawn(purpose, argv, env=None, roles=None, role="main"):
     logf = open(os.path.join(LOGS, "dashboard-action.log"), "a", encoding="utf-8")
     logf.write(f"\n=== {time.strftime('%Y-%m-%dT%H:%M:%S')} {purpose} ===\n")
     logf.flush()
-    proc = subprocess.Popen(argv, cwd=ROOT, env=agent_env(subagent=(role == "subagent"), ROOT=ROOT, **(env or {})),
-                            stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+    proc = winproc.popen(argv, cwd=ROOT, env=agent_env(subagent=(role == "subagent"), ROOT=ROOT, **(env or {})),
+                         stdout=logf, stderr=subprocess.STDOUT)
     _ACT.update(name=purpose, proc=proc, offset=logf.tell(), t0=time.time(),
                 roles=list(roles or []))
     _act_save()
@@ -4305,12 +4278,8 @@ DELEGATED_DIR = os.path.join(STATE, "delegated")
 DELEGATED_MAX = 4
 
 
-def _pid_alive(pid):
-    try:
-        os.kill(int(pid), 0)
-        return True
-    except (OSError, ValueError, TypeError):
-        return False
+def _pid_alive(pid, recorded_at=None):
+    return winproc.alive(pid, recorded_at)
 
 
 def _delegated_done(log):
@@ -4361,7 +4330,7 @@ def delegated_live():
         log = rec.get("log", "")
         if _delegated_done(log):
             continue
-        if not _pid_alive(rec.get("pid")):
+        if not _pid_alive(rec.get("pid"), rec.get("started")):
             continue
         age = size = None
         try:
@@ -4468,7 +4437,7 @@ def _delegated_finished(limit=5):
         log = rec.get("log", "")
         if not log:
             continue
-        if not (_delegated_done(log) or not _pid_alive(rec.get("pid"))):
+        if not (_delegated_done(log) or not _pid_alive(rec.get("pid"), rec.get("started"))):
             continue
         out.append({"id": rec.get("id", ""), "title": rec.get("title", "subagent"),
                     "log": log, "result": _delegated_result(log),
@@ -4501,9 +4470,9 @@ def delegate_start(prompt, title=""):
         with open(os.path.join(LOGS, log + ".log"), "a", encoding="utf-8") as lf:
             lf.write(f"=== {time.strftime('%Y-%m-%dT%H:%M:%S')} subagent: {title} ===\n")
             lf.flush()
-            proc = subprocess.Popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), wrapped],
-                                    cwd=ROOT, env=agent_env(subagent=True), stdout=lf,
-                                    stderr=subprocess.STDOUT, start_new_session=True)
+            proc = winproc.popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), wrapped],
+                                 cwd=ROOT, env=agent_env(subagent=True), stdout=lf,
+                                 stderr=subprocess.STDOUT)
         rec = {"id": sid, "title": title, "log": log, "pid": proc.pid,
                "started": time.time()}
         tmp = os.path.join(DELEGATED_DIR, sid + ".json.tmp")
@@ -4534,11 +4503,7 @@ def stop_action():
     stopped = False
     p = _ACT.get("proc")
     if p and p.poll() is None:
-        try:
-            os.killpg(os.getpgid(p.pid), signal.SIGTERM)
-            stopped = True
-        except OSError:
-            pass
+        stopped = winproc.stop(p.pid)
     _ACT["proc"] = None
     return {"ok": "stopped" + (" (terminated the running action)" if stopped else "") +
             " — no new tasks will start. Pause stays off; re-run when ready."}
@@ -4663,6 +4628,8 @@ def prepare_submit_roles(keys, approval_token=""):
     documents only) this runs the normal apply pass: generate the CSV, run the
     gates, then submit through the employer's ATS. Irreversible, so it needs the
     same approval token as submit_roles, and one worker at a time."""
+    if not CAN_SUBMIT:
+        return NO_SUBMIT
     rows = _resolve_roles(keys)
     if not rows:
         return {"error": "couldn't resolve those roles to a company/role"}
@@ -4702,6 +4669,8 @@ def submit_roles(keys, approval_token=""):
     The runner reuses the existing artifacts (step 0d: job ad, keywords, grounding,
     content pack, CV and letter), re-runs the gates and applies through the browser.
     Irreversible: requires the APPROVE_RUN_QUEUE approval token."""
+    if not CAN_SUBMIT:
+        return NO_SUBMIT
     rows = _resolve_roles(keys)
     if not rows:
         return {"error": "couldn't resolve those roles to a company/role"}
@@ -4797,6 +4766,8 @@ def start_action(command, approval_token=""):
     spec = ACTIONS.get(command)
     if not spec:
         return {"error": "unknown action"}
+    if command == "submit_queue" and not CAN_SUBMIT:
+        return NO_SUBMIT
     if WQ and WQ.runner_active() and command in ("prepare", "submit_queue"):
         return {"error": "a queue run is already active"}
     if spec["token"]:
@@ -5182,7 +5153,7 @@ def kb_rebuild():
 
 def accounts():
     try:
-        r = subprocess.run(["bash", os.path.join(ROOT, "tools", "setup_accounts.sh"), "--check"],
+        r = subprocess.run(winproc.command(["bash", os.path.join(ROOT, "tools", "setup_accounts.sh"), "--check"]),
                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         text = ANSI.sub("", (r.stdout or "") + (r.stderr or "")).strip()
     except (OSError, subprocess.SubprocessError) as e:

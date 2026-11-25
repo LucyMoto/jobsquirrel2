@@ -18,6 +18,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gmail_readonly as G
+import winproc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -36,12 +37,9 @@ def messages(query, max_results=5):
 
 def open_link(link):
     # Prefer the user's real browser so the click is visible and uses their session.
-    try:
-        subprocess.Popen(["xdg-open", link], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if winproc.open_url(link):
         print("  opened in your browser")
         return
-    except FileNotFoundError:
-        pass
     try:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "camoufox_browser.py"), "--server",
                             os.environ.get("CAMOUFOX_SERVER", "http://127.0.0.1:9872"),

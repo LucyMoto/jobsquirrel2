@@ -40,6 +40,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+import winproc
+
 ROOT = os.environ.get("ROOT") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 STATE = os.path.join(ROOT, "state")
 LOGS = os.path.join(STATE, "logs")
@@ -316,6 +318,28 @@ def _queue_visible(pid: int) -> bool:
     return "bench" not in os.path.basename(os.path.realpath(q)).lower()
 
 
+# Windows: run_queue.sh records its pid and its one current task here.
+RUN_LOCK = os.path.join(STATE, "run.lock.d")
+
+
+def _windows_run_active() -> bool:
+    path = os.path.join(RUN_LOCK, "pid")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return winproc.alive(fh.read().strip(), os.path.getmtime(path))
+    except OSError:
+        return False
+
+
+def _windows_task() -> set:
+    try:
+        with open(os.path.join(RUN_LOCK, "task"), encoding="utf-8") as fh:
+            task = fh.read().strip()
+    except OSError:
+        return set()
+    return {task} if task and _windows_run_active() else set()
+
+
 def runner_active() -> bool:
     """True while a queue/human run for THIS repo is in progress.
 
@@ -328,6 +352,8 @@ def runner_active() -> bool:
     """
     root = os.path.realpath(ROOT)
     me = os.getpid()
+    if winproc.WINDOWS:
+        return _windows_run_active()
     if HAVE_PROC:
         for path in glob.glob("/proc/[0-9]*/cmdline"):
             try:
@@ -361,6 +387,8 @@ def live_tasks():
     tasks from dead runs (model errors, kills) leave logs behind, and those
     must read WAIT, not RUN.
     """
+    if winproc.WINDOWS:
+        return _windows_task()
     live = set()
     for pid, c in _processes():
         if ROOT not in c or not any(a in c for a in ("opencode", "claude", "agent_run.sh")):

@@ -28,12 +28,14 @@ def test_revision_tracks_state_and_live_separately(tmp_path, monkeypatch):
 
     D._REV["t"] = 0.0
     apps.write_text("b\n", encoding="utf-8")
+    os.utime(apps, (1, 1))      # a change the clock resolution cannot hide
     second = D._revision()
     assert second["state"] != first["state"]
     assert second["live"] == first["live"]
 
     D._REV["t"] = 0.0
     task.write_text("two\n", encoding="utf-8")
+    os.utime(task, (1, 1))
     third = D._revision()
     assert third["live"] != second["live"]
     assert third["state"] == second["state"]

@@ -10,6 +10,7 @@ import register as REG
 
 
 def test_submitting_prepared_roles_does_not_reset_them_to_queued(monkeypatch):
+    monkeypatch.setattr(D, "CAN_SUBMIT", True)
     monkeypatch.setattr(D, "_resolve_roles",
                         lambda keys: [{"company": "Acme", "role": "Engineer",
                                        "key": "acme-engineer",

@@ -9,6 +9,7 @@ import approval
 
 
 def test_prepare_and_submit_requires_the_approval_token(monkeypatch):
+    monkeypatch.setattr(D, "CAN_SUBMIT", True)
     monkeypatch.setattr(D, "_resolve_roles",
                         lambda keys: [{"company": "Acme", "role": "Engineer", "key": "acme-engineer", "url": "https://example.test/apply"}])
     monkeypatch.setattr(D, "action_alive", lambda: False)
@@ -41,6 +42,7 @@ def test_the_context_menu_offers_prepare_and_submit():
 
 
 def test_prepare_and_submit_refuses_a_role_without_an_apply_url(monkeypatch):
+    monkeypatch.setattr(D, "CAN_SUBMIT", True)
     monkeypatch.setattr(D, "_resolve_roles",
                         lambda keys: [{"company": "Toptal", "role": "Talent network",
                                        "key": "toptal-talent-network", "url": ""}])
@@ -70,3 +72,14 @@ def test_resolve_roles_falls_back_to_the_register_apply_url(monkeypatch):
     monkeypatch.setattr(D, "_queue_fields", lambda co, role: ("", "", "", ""))
     rows = D._resolve_roles(["acme-key"])
     assert rows[0]["url"] == "https://example.test/apply"
+
+
+def test_every_submit_route_is_refused_where_submission_is_unavailable(monkeypatch):
+    monkeypatch.setattr(D, "CAN_SUBMIT", False)
+    started = []
+    monkeypatch.setattr(D, "_spawn", lambda *a, **k: started.append(a))
+    for out in (D.submit_roles(["k"], "APPROVE_RUN_QUEUE"),
+                D.prepare_submit_roles(["k"], "APPROVE_RUN_QUEUE"),
+                D.start_action("submit_queue", "APPROVE_RUN_QUEUE")):
+        assert "yourself" in out["error"]
+    assert started == []

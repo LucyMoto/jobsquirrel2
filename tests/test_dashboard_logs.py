@@ -27,6 +27,7 @@ def test_log_items_include_metadata(tmp_path, monkeypatch):
         fh.write("old line\n")
 
     monkeypatch.setattr(D, "LOGS", str(logs))
+    monkeypatch.setitem(D._LIVE_TASKS, "log", None)     # no keys cached by another test
     monkeypatch.setattr(D, "WQ", None)
     items = {x["name"]: x for x in D.task_log_items()}
 
@@ -45,6 +46,7 @@ def test_live_log_wins_over_packed_copy_and_is_marked_running(tmp_path, monkeypa
         fh.write("packed\n")
 
     monkeypatch.setattr(D, "LOGS", str(logs))
+    monkeypatch.setitem(D._LIVE_TASKS, "log", None)     # no keys cached by another test
     monkeypatch.setattr(D, "WQ", FakeWQ())
     items = D.task_log_items()
 
@@ -65,6 +67,7 @@ def test_finished_run_does_not_leave_a_row_running(tmp_path, monkeypatch):
     (logs / "Acme-Engineer.log").write_text("live\n", encoding="utf-8")
 
     monkeypatch.setattr(D, "LOGS", str(logs))
+    monkeypatch.setitem(D._LIVE_TASKS, "log", None)     # no keys cached by another test
     monkeypatch.setattr(D, "WQ", FakeWQ(active=False))
     items = D.task_log_items()
 
@@ -80,6 +83,7 @@ def test_log_items_are_newest_first_and_limited(tmp_path, monkeypatch):
         os.utime(p, (1000 + i, 1000 + i))
 
     monkeypatch.setattr(D, "LOGS", str(logs))
+    monkeypatch.setitem(D._LIVE_TASKS, "log", None)     # no keys cached by another test
     monkeypatch.setattr(D, "WQ", None)
 
     assert [x["name"] for x in D.task_log_items()] == ["new", "middle", "old"]
@@ -100,6 +104,7 @@ def test_action_log_reports_only_the_latest_action(tmp_path, monkeypatch):
         "STATUS New Co | New Role | CLOSED | posting gone" + "\n",
         encoding="utf-8")
     monkeypatch.setattr(D, "LOGS", str(logs))
+    monkeypatch.setitem(D._LIVE_TASKS, "log", None)     # no keys cached by another test
     monkeypatch.setitem(D._ACT, "offset", 0)
     monkeypatch.setitem(D._ACT, "t0", 0)
     monkeypatch.setitem(D._ACT, "name", "")

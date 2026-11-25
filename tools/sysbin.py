@@ -1,4 +1,4 @@
-"""Locate external executables (LibreOffice, Poppler) across platforms.
+"""Locate external executables (LibreOffice, Poppler, Git Bash) across platforms.
 
 ``shutil.which`` alone misses the common Windows install locations, which are
 usually not on PATH. Each lookup tries, in order: an explicit environment
@@ -23,7 +23,12 @@ _WIN_DIRS = {
                   r"C:\ProgramData\chocolatey\lib\poppler\tools\Library\bin"],
 }
 _WIN_DIRS["pdfinfo"] = _WIN_DIRS["pdftotext"]
-_ENV = {"soffice": "SOFFICE_BIN", "pdftotext": "POPPLER_BIN", "pdfinfo": "POPPLER_BIN"}
+# Git for Windows. Its Git\cmd is on PATH but bash is not, and the bash.exe in
+# System32 or WindowsApps is WSL, which cannot run this repository's scripts.
+_WIN_DIRS["bash"] = [r"C:\Program Files\Git\bin", r"C:\Program Files (x86)\Git\bin",
+                     os.path.expandvars(r"%LOCALAPPDATA%\Programs\Git\bin")]
+_ENV = {"soffice": "SOFFICE_BIN", "pdftotext": "POPPLER_BIN", "pdfinfo": "POPPLER_BIN",
+        "bash": "GIT_BASH"}
 
 
 def venv_exe(name: str, venvs=(".venv-graphrag", ".venv")) -> str | None:
@@ -54,7 +59,7 @@ def find_exe(name: str) -> str | None:
     Notes
     -----
     ``SOFFICE_BIN`` may point at the soffice executable; ``POPPLER_BIN`` at the
-    directory holding pdftotext/pdfinfo.
+    directory holding pdftotext/pdfinfo; ``GIT_BASH`` at bash.exe.
     """
     exe = name + (".exe" if _WIN else "")
     override = os.environ.get(_ENV.get(name, ""), "")
@@ -73,7 +78,11 @@ def find_exe(name: str) -> str | None:
         known = [c for c in known if os.path.isfile(c)]
     # Poppler tools must come from one install (Git for Windows bundles an old
     # pdftotext but no pdfinfo), so a known Poppler install wins over PATH.
-    if known and name in ("pdftotext", "pdfinfo"):
+    if known and name in ("pdftotext", "pdfinfo", "bash"):
         return known[0]
+    if _WIN and name == "bash":     # an unusual Git location: next to git.exe, never WSL
+        git = shutil.which("git")
+        cand = os.path.join(os.path.dirname(os.path.dirname(git)), "bin", exe) if git else ""
+        return cand if os.path.isfile(cand) else None
     found = shutil.which(name) or (shutil.which("libreoffice") if name == "soffice" else None)
     return found or (known[0] if known else None)

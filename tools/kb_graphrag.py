@@ -24,6 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stateio
 import sysbin
+import winproc
 import sensitive as SENS
 import canonical
 
@@ -220,7 +221,7 @@ def ensure_embeddings() -> None:
         pass
     script = os.path.join(ROOT, "tools", "embeddings.sh")
     if os.path.exists(script):
-        subprocess.run(["bash", script], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        subprocess.run(winproc.command(["bash", script]), capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def main() -> int:
