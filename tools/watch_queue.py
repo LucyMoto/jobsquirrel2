@@ -323,12 +323,7 @@ RUN_LOCK = os.path.join(STATE, "run.lock.d")
 
 
 def _windows_run_active() -> bool:
-    path = os.path.join(RUN_LOCK, "pid")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return winproc.alive(fh.read().strip(), os.path.getmtime(path))
-    except OSError:
-        return False
+    return winproc.pidfile_alive(os.path.join(RUN_LOCK, "pid"))
 
 
 def _windows_task() -> set:

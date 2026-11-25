@@ -2906,7 +2906,7 @@ def _role_spawn(key, message, company, role):
     env = agent_env(AGENT_JSON="1")
     if sid:
         env["AGENT_SESSION"] = sid
-    p = winproc.popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), prompt],
+    p = winproc.popen(winproc.agent_command(os.path.join(ROOT, "tools", "agent_run.sh"), prompt),
                       cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT)
     st = _ROLE.setdefault(_role_key(key), {"proc": None, "queue": []})
     st["proc"] = p
@@ -3827,7 +3827,7 @@ def _chat_spawn(message):
     env = agent_env(AGENT_JSON="1")
     if sid:
         env["AGENT_SESSION"] = sid                  # continue the same agent session
-    p = winproc.popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), prompt],
+    p = winproc.popen(winproc.agent_command(os.path.join(ROOT, "tools", "agent_run.sh"), prompt),
                       cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT)
     _CHAT["proc"] = p
     _chat_pid_write(p.pid)
@@ -4470,7 +4470,7 @@ def delegate_start(prompt, title=""):
         with open(os.path.join(LOGS, log + ".log"), "a", encoding="utf-8") as lf:
             lf.write(f"=== {time.strftime('%Y-%m-%dT%H:%M:%S')} subagent: {title} ===\n")
             lf.flush()
-            proc = winproc.popen(["bash", os.path.join(ROOT, "tools", "agent_run.sh"), wrapped],
+            proc = winproc.popen(winproc.agent_command(os.path.join(ROOT, "tools", "agent_run.sh"), wrapped),
                                  cwd=ROOT, env=agent_env(subagent=True), stdout=lf,
                                  stderr=subprocess.STDOUT)
         rec = {"id": sid, "title": title, "log": log, "pid": proc.pid,
