@@ -222,6 +222,8 @@ def practical_text(role):
     if right_to_work:
         parts.append(L["work_auth"].format(w=right_to_work))
     parts.append(L["attached"])
+    if lang == "it":
+        parts[1] = parts[1][:1].lower() + parts[1][1:]      # the text follows a colon
     return " ".join(parts)
 
 
@@ -282,14 +284,22 @@ def bullet(doc, text, size=9.5):
     return p
 
 
-def header(doc, headline, rules=True):
+def contact_line(lang="en"):
+    """The letterhead contact line, with the location in the letter's language."""
+    if lang != "it" or os.environ.get("CV_CONTACT"):
+        return CONTACT_LINE
+    import i18n
+    return "  |  ".join(x for x in (i18n.place_it(_LOCATION), _PHONE, _EMAIL) if x)
+
+
+def header(doc, headline, rules=True, lang="en"):
     p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(0)
     r = p.add_run(NAME.upper()); r.bold = True; r.font.size = Pt(18); r.font.color.rgb = DARK
     if headline:
         p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(0)
         r = p.add_run(headline); r.font.size = Pt(10.5); r.font.color.rgb = ACCENT
     p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(1)
-    r = p.add_run(CONTACT_LINE); r.font.size = Pt(8.5); r.font.color.rgb = GREY
+    r = p.add_run(contact_line(lang)); r.font.size = Pt(8.5); r.font.color.rgb = GREY
     p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(2)
     r = p.add_run(LINKS_LINE); r.font.size = Pt(8.5); r.font.color.rgb = GREY
     if rules:
@@ -588,7 +598,7 @@ def render_motivation(role):
     lang = i18n.norm(role.get("lang"))
     L = i18n.LETTER[lang]
     doc = new_doc()
-    header(doc, role["headline"])
+    header(doc, role["headline"], lang=lang)
     body(doc, _letter_date(lang), size=9.5, color=GREY, space_after=6)
     recipient = role.get("recipient", "")
     if recipient:

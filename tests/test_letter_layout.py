@@ -117,3 +117,17 @@ def test_pdf_goes_to_the_check_folder_when_not_delivered(monkeypatch):
         os.path.join(cv_fill.PDF_CHECK_DIR, "X_CV_k.pdf")
     monkeypatch.setattr(cv_fill, "deliver_pdf", lambda: True)
     assert cv_fill.pdf_for(os.path.join("out", "X_CV_k.docx")) == os.path.join("out", "X_CV_k.pdf")
+
+
+def test_italian_letter_uses_italian_place_and_lower_case_after_the_colon(tmp_path, monkeypatch):
+    monkeypatch.delenv("CV_CONTACT", raising=False)
+    monkeypatch.setattr(B, "_LOCATION", "Rome, Italy")
+    monkeypatch.setattr(B, "CONTACT_LINE", "Rome, Italy  |  a@example.com")
+    monkeypatch.setitem(B._ANSWERS, "location (city, country)", "Rome, Italy")
+    monkeypatch.setitem(B._ANSWERS, "letter closing note (it)", "Nota finale.")
+    paras = _paras(tmp_path, monkeypatch, _role(lang="it", employer_in_italy=True))
+    assert paras[2].startswith("Roma, Italia")
+    assert any(p.startswith(i18n.LETTER["it"]["practical"] + " risiedo a Roma, Italia.") for p in paras)
+    paras = _paras(tmp_path, monkeypatch, _role(employer_in_italy=False))
+    assert paras[2].startswith("Rome, Italy")
+    assert "I am available" in _practical(paras) or "I am based" in _practical(paras)
