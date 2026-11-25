@@ -1,0 +1,4 @@
+# Shell scripts and the extensionless tools/compat shims must keep LF line
+# endings on every platform: bash fails on CRLF ($'\r': command not found).
+*.sh            text eol=lf
+tools/compat/*  text eol=lf
