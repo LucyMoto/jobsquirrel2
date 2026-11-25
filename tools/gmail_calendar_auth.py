@@ -14,11 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import google_config as GC          # noqa: E402  (paths are configurable: config/google.json)
 
 CONFIG_DIR, CREDENTIALS, TOKEN = GC.paths()
-CALENDAR_SCOPES = [
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.send",
-    "https://www.googleapis.com/auth/calendar.events",  # read + write events (add/update interviews)
-]
+CALENDAR_SCOPES = GC.scopes()
 
 
 def _import_google():
