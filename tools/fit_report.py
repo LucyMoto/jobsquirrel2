@@ -230,7 +230,7 @@ def technical(sections, cv, cfg):
     for kind, line in sections:
         if kind not in ("mandatory", "preferred"):
             continue
-        low = _norm(line)
+        low = i18n.strip_idioms(_norm(line))
         taken = []                                # spans already claimed by a longer term
         for term in sorted(vocab, key=len, reverse=True):
             if len(term) < 2:

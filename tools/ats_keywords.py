@@ -24,6 +24,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import i18n
 import stateio
 
 
@@ -151,8 +152,16 @@ def docx_text(path):
     return " ".join(p.text for p in Document(path).paragraphs)
 
 
-def extract(jd_text):
-    jd_text = clean_jd(jd_text)
+def company_of(jd_text):
+    """The employer in a saved advert's header ("# Company — Role" or "Company: ..."), or ""."""
+    m = re.search(r"^#\s+(.+?)\s+—\s", jd_text or "", re.M) or re.search(r"^Company:\s*(.+)$", jd_text or "", re.M)
+    return m.group(1).strip() if m else ""
+
+
+def extract(jd_text, company=""):
+    """Keywords of an advert. The employer's own name is not a keyword."""
+    own = {w.lower() for w in re.findall(r"[\w.+#&-]+", company or company_of(jd_text))}
+    jd_text = i18n.strip_idioms(clean_jd(jd_text))
     low = jd_text.lower()
     found = []
     for term in TECH_TERMS:
@@ -162,7 +171,7 @@ def extract(jd_text):
     words = re.findall(r"\b[A-Z][A-Z0-9.+#/&-]*[A-Z0-9+#]\b", jd_text)
     freq = {}
     for w in words:
-        if w.upper() in ACRONYM_STOP or w.upper() in GENERIC:
+        if w.upper() in ACRONYM_STOP or w.upper() in GENERIC or w.lower() in own:
             continue
         freq[w] = freq.get(w, 0) + 1
     extras = [w for w, n in sorted(freq.items(), key=lambda x: -x[1]) if n >= 2]
@@ -179,6 +188,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jd", required=True, help="job description text file")
     ap.add_argument("--out", default="", help="write one keyword per line")
+    ap.add_argument("--company", default="", help="the employer (default: the saved advert's header)")
     ap.add_argument("--letter", default="")
     ap.add_argument("--cv", default="")
     ap.add_argument("--min-coverage", type=float, default=0.6)
@@ -187,7 +197,7 @@ def main():
 
     with open(args.jd, encoding="utf-8", errors="ignore") as fh:
         jd_text = fh.read()
-    keywords = extract(jd_text)
+    keywords = extract(jd_text, args.company)
 
     if args.out:
         out_dir = os.path.dirname(args.out)

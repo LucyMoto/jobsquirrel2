@@ -132,3 +132,14 @@ def test_gap_qualifier_word_is_not_itself_a_gap():
     ev = {r["term"]: r["evidence"] for r in rep["technical"]["requirements"]}
     assert "professionale" not in ev
     assert ev.get("tedesco") == "confirmed_gap"
+
+
+def test_an_italian_idiom_is_not_a_required_technology():
+    cfg = {"alignment": {"families": {"x": ["scala"]}}}
+    jd = "Requisiti obbligatori:\n- {}\n"
+    terms = [r["term"] for r in FR.technical(
+        FR.split_sections(jd.format("progetti su larga scala")), {"facts": {}}, cfg)[1]]
+    assert "scala" not in terms
+    terms = [r["term"] for r in FR.technical(
+        FR.split_sections(jd.format("esperienza con Scala")), {"facts": {}}, cfg)[1]]
+    assert "scala" in terms

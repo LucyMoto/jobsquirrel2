@@ -320,7 +320,8 @@ def main() -> int:
 
     ats_path = os.path.join(ATS_DIR, f"{key}.txt")
     if args.force or not fresh(ats_path, digest):
-        r = run([sys.executable, "tools/ats_keywords.py", "--jd", jd_path, "--out", ats_path])
+        r = run([sys.executable, "tools/ats_keywords.py", "--jd", jd_path, "--out", ats_path,
+                 "--company", company])
         if r.returncode:
             print((r.stdout + r.stderr).strip(), file=sys.stderr)
             return r.returncode or 2

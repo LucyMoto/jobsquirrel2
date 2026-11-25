@@ -243,6 +243,19 @@ SCAM_WARNING_IT = ("truff", "frod", "diffidate", "non chiediamo", "non chiederem
                    "non richiederemo", "non chiede", "mai denaro", "nessun pagamento", "falsi annunci")
 
 
+# Italian idioms that look like technical terms: "su larga scala" is not Scala, and
+# "lavoro agile" is the legal name of remote working, not the Agile method.
+IDIOMS_IT = re.compile(
+    r"\b(?:su\s+)?(?:larga|vasta|ampia|grande|piccola|media)\s+scala\b"
+    r"|\b(?:su\s+)?scala\s+(?:globale|nazionale|internazionale|europea|mondiale|industriale)\b"
+    r"|\blavoro\s+agile\b", re.I)
+
+
+def strip_idioms(text: str) -> str:
+    """``text`` without the Italian idioms that look like technical terms."""
+    return IDIOMS_IT.sub(" ", text or "")
+
+
 def detect_lang(text: str) -> str:
     """'it' when Italian stopwords clearly outnumber English ones, else 'en'."""
     words = re.findall(r"[a-zàèéìòù']+", (text or "").lower())
