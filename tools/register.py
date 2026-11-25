@@ -961,6 +961,7 @@ def main():
     ap.add_argument("--delete", action="store_true")
     ap.add_argument("--company", default="")
     ap.add_argument("--role", default="")
+    ap.add_argument("--key", default="", help="with --set: the role's queue key (its one identity)")
     ap.add_argument("--date", default="")
     ap.add_argument("--ats", default="")
     ap.add_argument("--letter", default="")
@@ -991,7 +992,7 @@ def main():
         try:
             row = upsert(args.company, args.role, args.status.upper(), args.date, args.ats,
                          args.letter, args.notes, args.employment, args.action,
-                         repost=args.repost)
+                         key=args.key, repost=args.repost)
         except ValueError as exc:
             print(f"refused: {exc}", file=sys.stderr)
             sys.exit(1)

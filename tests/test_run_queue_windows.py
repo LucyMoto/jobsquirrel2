@@ -92,6 +92,8 @@ def test_roles_run_once_in_order_even_from_a_crlf_queue(tmp_path):
     assert "Apply via the Camoufox browser" not in prompt
     assert "32-38" not in prompt and "150-180" not in prompt
     assert "config/matching.json" in prompt and "Exit code 5" in prompt
+    sets = [x for x in prompt.split("register.py --set ")[1:] if not x.startswith("for PREPARED")]
+    assert sets and all(x.startswith('--key "k0" ') for x in sets)   # one identity per role
     assert "Repo: " + _posix(root) in prompt
     assert "`python3 tools/finalise_docs.py --key k0 " in prompt
     assert len(subprocess.list2cmdline(["claude", "-p", prompt])) < 31000

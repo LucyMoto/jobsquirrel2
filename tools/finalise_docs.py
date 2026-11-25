@@ -34,7 +34,7 @@ def run(cmd):
 LIVE_STATUSES = ("SUBMITTED", "INTERVIEW", "IN_PROGRESS", "OFFER")
 
 
-def record_prepared(company, role, cv, letter, need_letter, repost=False):
+def record_prepared(company, role, cv, letter, need_letter, repost=False, key=""):
     """Record PREPARED for a review, returning (result, reason).
 
     A live application is normally not downgraded: the row still means the
@@ -57,6 +57,8 @@ def record_prepared(company, role, cv, letter, need_letter, repost=False):
            "--company", company, "--role", role,
            "--status", "PREPARED",
            "--notes", note]
+    if key:
+        cmd += ["--key", key]
     if repost:
         cmd.append("--repost")
     rc, out = run(cmd)
@@ -151,7 +153,7 @@ def main() -> int:
 
     if args.record_prepared:
         result, why = record_prepared(args.company, args.role, cv, letter,
-                                      need_letter, args.repost)
+                                      need_letter, args.repost, key=args.key)
         if result == "skip":
             print(f"FINALISE: {why} already recorded; not downgrading to PREPARED")
             return 0
