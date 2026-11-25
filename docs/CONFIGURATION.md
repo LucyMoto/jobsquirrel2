@@ -114,6 +114,16 @@ CVs and letters are written in English or Italian, following the advert
 salutations, closings, dates and the gates' present-tense and letter-request
 rules follow the language (`tools/i18n.py`).
 
+Italian is also recognised in application e-mail (confirmation, interview, rejection,
+verification), in the scam signals and in the letter's repetition checks. Job-alert
+parsing (`tools/discover.py`) still reads English LinkedIn alerts only.
+
+## Google permissions
+
+`config/google.json` with `"readonly": true` requests `gmail.readonly` only. Sending mail
+and the calendar are then impossible. Changing it needs a new authorisation
+(`tools/gmail_readonly.py --auth`).
+
 ## Windows
 
 - Use Git Bash for the shell tools. `tools/pyenv.sh` finds `.venv\Scripts\python.exe`,
@@ -121,6 +131,13 @@ rules follow the language (`tools/i18n.py`).
 - Create the venv with `py -3.13 -m venv .venv` (GraphRAG needs Python 3.11–3.13).
 - LibreOffice and Poppler are found in `Program Files`. Otherwise set `SOFFICE_BIN` or
   `POPPLER_BIN` (`tools/sysbin.py`).
-- Prepare roles one at a time (AGENTS.md §2, mode E). The parallel queue
-  runner needs POSIX file locks, so its tests are skipped on Windows.
+- Start the dashboard from PowerShell or Git Bash: `.venv\Scripts\python.exe tools\dashboard.py --open`.
+  It finds Git Bash in `Program Files\Git`; otherwise set `GIT_BASH` to `bash.exe`.
+- Batch preparation: `REVIEW=1 bash tools/run_queue.sh` in Git Bash, or **Prepare** in the
+  dashboard. It needs an agent CLI (for example Claude Code) and runs one role at a time.
+- Automatic submission is not available: the runner and the dashboard refuse it. Open the
+  apply page and submit the prepared documents yourself.
+- Tasks run in Windows job objects (`tools/winproc.py`), so Stop and the time limit end
+  everything a task started. After a dashboard restart, Stop no longer reaches earlier tasks.
+- The POSIX runner tests are skipped; `tests/test_run_queue_windows.py` covers Windows.
 - `.gitattributes` keeps shell scripts LF, so bash runs them after a Windows checkout.

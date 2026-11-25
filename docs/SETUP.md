@@ -15,9 +15,9 @@
 - **Python 3.10+**
 - **LibreOffice** (`soffice`), converts the CV `.docx` to PDF (delivered, or only
   for the page and readability checks; see [CONFIGURATION.md](CONFIGURATION.md)).
+  `sudo apt-get install libreoffice` (Debian/Ubuntu) or your distro's equivalent.
 - **Poppler** (`pdftotext`, `pdfinfo`), measures pages and reads the PDF back.
 - **Windows**: use Git Bash and see the Windows notes in [CONFIGURATION.md](CONFIGURATION.md#windows).
-  `sudo apt-get install libreoffice` (Debian/Ubuntu) or your distro's equivalent.
 - **A dedicated browser** for the submission step: Camoufox (patched Firefox).
   `pip install camoufox[geoip]` then `python3 -m camoufox fetch`.
 
@@ -97,7 +97,8 @@ press | check | value | eval | wait | upload | download | headers`.
 
 ## 6. Gmail (read-only), optional but recommended
 
-The pipeline can read application email with the single `gmail.readonly` scope to
+The pipeline can read application email (with the single `gmail.readonly` scope when
+`config/google.json` sets `"readonly": true`; otherwise also send and calendar) to
 classify confirmations/interviews/rejections and surface verification links. It
 never sends or modifies mail.
 

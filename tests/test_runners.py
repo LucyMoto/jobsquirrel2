@@ -22,7 +22,7 @@ from _links import link_dir  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     os.name == "nt",
-    reason="POSIX-only: run_queue.sh / tools/compat need flock fd locks, fork and setsid; on Windows roles are prepared one at a time (AGENTS.md mode E)")
+    reason="POSIX-only: run_queue.sh / tools/compat need flock fd locks, fork and setsid; Windows is covered by test_run_queue_windows.py")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

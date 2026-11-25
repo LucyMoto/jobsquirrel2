@@ -234,6 +234,8 @@ REVIEW=1 PARALLEL=3 bash tools/run_queue.sh
 ```
 Builds the grounded, targeted CV per role (plus a cover letter only when the advert asks), runs the gates, saves
 them under `documents/applications/`, and records `PREPARED`. **Nothing is sent.**
+On Windows this is the only batch mode (one role at a time); C, D and F are refused and
+the human submits each application.
 
 **C. Apply, generated, role-targeted CVs (the default)**
 ```bash
