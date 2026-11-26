@@ -624,10 +624,17 @@ REVIEW RUN ENDS HERE. Do NOT open the browser, do NOT upload, do NOT run record_
   fi
   rc=$?
   [ -n "$WINLOCK" ] && rm -f "$WINLOCK/task"
-  # The outcome is the third |-separated field of the agent's last STATUS line:
-  # "STATUS <Company> | <role> | BLOCKED | <reason> | CV: ...". (Taking the last
-  # capitalised word instead picked up letters from the reason or the CV path.)
-  outcome="$(grep -aoE 'STATUS .*' "$log" 2>/dev/null | tail -1 | awk -F'|' '{print $3}' | tr -cd 'A-Z_')"
+  # The outcome is the first |-separated field after the company and role of the
+  # agent's last STATUS line that names a register status:
+  # "STATUS <Company> | <role> | BLOCKED | <reason> | CV: ...". A role may itself
+  # contain "|" ("Consultant | Logistics | Milan"), so the third field
+  # is not always the outcome; with no status field it is still the fallback.
+  # (Taking the last capitalised word instead picked up letters from the reason
+  # or the CV path.)
+  outcome="$(grep -aoE 'STATUS .*' "$log" 2>/dev/null | tail -1 | awk -F'|' '
+    { for (i = 3; i <= NF; i++) { f = $i; gsub(/[^A-Z_]/, "", f)
+        if (f ~ /^(QUEUED|SUBMITTED|INTERVIEW|OFFER|REJECTED|BLOCKED|MANUAL|PREPARED|IN_PROGRESS|CLOSED)$/) { print f; exit } }
+      f = $3; gsub(/[^A-Z_]/, "", f); print f }')"
   # A BLOCKED task is a wall the main harness could not classify. Hand exactly
   # that page to the separate adaptive harness (its own port and profile). It may
   # solve a form or widget; it must never solve a security control, and it says

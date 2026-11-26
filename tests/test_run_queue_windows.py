@@ -1,4 +1,5 @@
 """run_queue.sh on Windows: prepare-only, one role at a time, with a stub agent."""
+import json
 import os
 import subprocess
 import sys
@@ -97,6 +98,16 @@ def test_roles_run_once_in_order_even_from_a_crlf_queue(tmp_path):
     assert "Repo: " + _posix(root) in prompt
     assert "`python3 tools/finalise_docs.py --key k0 " in prompt
     assert len(subprocess.list2cmdline(["claude", "-p", prompt])) < 31000
+
+
+def test_a_role_with_a_pipe_keeps_its_outcome(tmp_path):
+    rows = [("Società P", "Consultant | Logistics | Milan", "", "cv.docx", "", "p-consultant")]
+    root, box, env = _sandbox(tmp_path, rows)
+    r = _run(env)
+    assert r.returncode == 0, r.stderr
+    run = json.loads((root / "state" / "logs" / "runs.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert run["role"] == rows[0][1] and run["outcome"] == "PREPARED"
+    assert "Consultant | Logistics | Milan: PREPARED" in (tmp_path / "summary.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("change", [{"REVIEW": "0"}, {"LIGHT": "1"}, {"PREPARED": "1"}])
