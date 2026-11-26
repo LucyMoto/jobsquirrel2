@@ -16,6 +16,12 @@ def test_decision_science_terms_are_extracted():
         assert want in terms, want
 
 
+def test_r_and_d_is_not_the_r_language():
+    assert "R" not in A.extract("Esperienza in progetti di R&D e nelle operations.")
+    assert "R" not in A.extract("Experience in r&d and in an R&D department.")
+    assert "R" in A.extract("Python, SQL and R for statistical analysis; R&D experience welcome.")
+
+
 def test_italian_idioms_are_not_technologies():
     terms = A.extract("Creiamo qualità su larga scala, con lavoro agile e progetti su scala globale.")
     assert "Scala" not in terms and "agile" not in terms

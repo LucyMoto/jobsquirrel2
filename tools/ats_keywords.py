@@ -165,7 +165,11 @@ def extract(jd_text, company=""):
     low = jd_text.lower()
     found = []
     for term in TECH_TERMS:
-        if re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", low):
+        if len(term) == 1:      # "R": the capital letter on its own, never the R of "R&D"
+            hit = re.search(r"(?<![\w&])" + re.escape(term) + r"(?![\w&])", jd_text)
+        else:
+            hit = re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", low)
+        if hit:
             found.append(term)
     # Acronyms / all-caps terms (e.g. ERP, API, CRM) that recur in the ad.
     words = re.findall(r"\b[A-Z][A-Z0-9.+#/&-]*[A-Z0-9+#]\b", jd_text)
