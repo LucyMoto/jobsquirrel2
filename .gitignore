@@ -9,6 +9,7 @@ config/email.json
 config/calendar.json
 config/recruiter-aliases.json
 config/cover-letter.md
+config/cv-guide.md
 
 # Secrets / tokens (kept OUTSIDE the repo by default, but ignore any accidents)
 credentials.json

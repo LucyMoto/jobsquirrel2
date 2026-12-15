@@ -328,6 +328,8 @@ python3 tools/prepare_role.py --key <key> --company "<Company>" --role "<Role>"
 #     validated against those facts by tools/claims.py). Select the most relevant
 #     evidence; config/cv.json keeps every fact. Never change a quantity, date,
 #     qualification, employment relationship or "estimated" qualifier.
+#     Follow the CV guide (read it first): config/cv-guide.md if it exists, else
+#     docs/CV-CONTENT.md (the brief's "CV guide:" line names it).
 #     prepare_role stops (exit 4 = record CLOSED, 5 = record BLOCKED) when the fit
 #     report finds the role ineligible or eligibility unknown.
 #     prepare_role wrote state/letters/<key>.need from the advert. Only when it
@@ -376,7 +378,8 @@ On any failure at (3): fix and re-run, never upload. On a wall at (4): record
   pad; on overflow tighten layout and wording, then leave out the least relevant
   bullets and projects. `finalise_docs.py` runs `claims.py` (every claim supported
   by its cited fact ids) and `check_readability.py` (DOCX and PDF carry the pack, in
-  order) before the pre-submit gate. See `docs/CV-CONTENT.md`.
+  order) before the pre-submit gate. Follow the candidate's CV guide,
+  `config/cv-guide.md`, if it exists, else `docs/CV-CONTENT.md`.
 - **Letter (only when required)**: follow the candidate's letter guide:
   `config/cover-letter.md` if it exists, else `docs/COVER-LETTER.md`. It answers "what can this candidate do for the employer, and
   why interview them?": lead with the value proposition, organise the body around the

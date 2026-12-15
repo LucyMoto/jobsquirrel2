@@ -15,6 +15,7 @@ The code carries no candidate's details: an unconfigured install uses the
 | `archetypes.json` | role-family CV templates | no |
 | `canonical-facts.json` | exact wordings and forbidden phrases enforced by the gate | no |
 | `cover-letter.md` | optional: the candidate's own letter guide (else [COVER-LETTER.md](COVER-LETTER.md)) | no |
+| `cv-guide.md` | optional: the candidate's own CV guide (else [CV-CONTENT.md](CV-CONTENT.md)) | no |
 
 `python3 tools/init_config.py --check` validates all of them. Once `profile.md`
 names a real candidate, a valid `matching.json` is required: the example rules

@@ -40,6 +40,26 @@ CV_DIR = os.path.join(ROOT, "state", "cv-content")
 BRIEF_DIR = os.path.join(ROOT, "state", "briefs")
 LETTER_DIR = os.path.join(ROOT, "state", "letters")
 ARCH_DIR = os.path.join(ROOT, "documents", "archetypes")
+GUIDES = {"cv": ("config/cv-guide.md", "docs/CV-CONTENT.md"),
+          "letter": ("config/cover-letter.md", "docs/COVER-LETTER.md")}
+
+
+def guide(kind, root=ROOT):
+    """The writing guide to follow: the candidate's private one if it exists, else the public one.
+
+    Parameters
+    ----------
+    kind : {"cv", "letter"}
+    root : str
+        Repository root (a temporary folder in tests).
+
+    Returns
+    -------
+    str
+        The guide's path relative to ``root``, with forward slashes.
+    """
+    private, public = GUIDES[kind]
+    return private if os.path.isfile(os.path.join(root, private)) else public
 
 
 def _prefix():
@@ -406,6 +426,7 @@ def main() -> int:
         fh.write(("Cover letter: required (" if letter_req else "Cover letter: not required (")
                  + letter_why + ")\n")
         fh.write(f"Language: {lang}\n")
+        fh.write(f"CV guide: {guide('cv')}\nLetter guide: {guide('letter')}\n")
         if elig["label"] == "Unknown":
             fh.write(f"Eligibility override: {args.eligibility_override}\n")
         fh.write("\n" + fit_report.render_md(fit) + "\n")
