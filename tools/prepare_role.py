@@ -27,11 +27,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-import stateio
-import scam_check
-import letter_need
-import i18n
-import matching
+import stateio  # noqa: E402
+import scam_check  # noqa: E402
+import letter_need  # noqa: E402
+import i18n  # noqa: E402
+import matching  # noqa: E402
 
 JD_DIR = os.path.join(ROOT, "state", "job-descriptions")
 ATS_DIR = os.path.join(ROOT, "state", "ats")
@@ -119,7 +119,7 @@ def mark(path: str, digest: str) -> None:
 def parse_role(jd_text: str, company: str, role: str):
     if company and role:
         return company, role
-    first = next((l.strip() for l in jd_text.splitlines() if l.strip().startswith("#")), "")
+    first = next((line.strip() for line in jd_text.splitlines() if line.strip().startswith("#")), "")
     first = re.sub(r"^#+\s*", "", first)
     if not company:
         m = re.search(r"\*\*Company:\*\*\s*(.+)", jd_text)
