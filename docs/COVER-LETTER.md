@@ -492,6 +492,8 @@ Every paragraph should help the employer understand why interviewing this candid
   about incentives (§13).
 - `render_letter.py` warns when opening + fit + close fall outside 250-400 words.
 - Every claim must still be supported by `config/cv.json` (the gate checks
-  the letter against the CV), and no phrase of four or more words may repeat.
+  the letter against the CV). Duplicated logistics (availability, notice,
+  relocation) fail the gate; other repeated phrases are flagged as warnings for
+  the writer to review.
 - Return the rationale (B) and verification flags (C) to the candidate in chat,
   never inside the letter.

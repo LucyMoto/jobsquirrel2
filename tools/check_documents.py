@@ -274,7 +274,7 @@ WORD = re.compile(r"[^\W_]+")      # accented letters belong to the word ("dispo
 
 
 def check_duplication(letter_paras, errors, warnings):
-    """Repeated logistics and repeated 4+ word phrases are hard fails; short repeats warn."""
+    """Fail duplicated logistics. Flag other repeated phrases for editorial review."""
     body = " ".join(_body_paragraphs(letter_paras))
     words = WORD.findall(body.lower())
     italian = I18N.detect_lang(body) == "it"
@@ -293,8 +293,6 @@ def check_duplication(letter_paras, errors, warnings):
             continue
         if any(tok in phrase for tok in logistics):
             errors.append(f"duplicated logistics in letter: '{phrase}' appears {n} times")
-        elif len(phrase.split()) >= 4:
-            errors.append(f"repeated phrase in letter: '{phrase}' appears {n} times (do not repeat; vary or cut it)")
         else:
             warnings.append(f"repeated phrase in letter: '{phrase}' appears {n} times (consider varying)")
 

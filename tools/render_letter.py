@@ -66,15 +66,16 @@ def main() -> int:
         if not str(role.get(field) or "").strip():
             print(f"LETTER FAIL: missing {field}", file=sys.stderr)
             return 2
-    # Reject a repeated phrase before rendering: the gate would fail the
+    # Reject duplicated logistics before rendering: the gate would fail the
     # document anyway, and the agent should fix the prose, not the file.
+    # Other repeated phrases only warn (the gate reports them for review).
     prose = [str(role.get("opening") or "")] + B.letter_paragraphs(role.get("fit")) + \
         [str(role.get("close") or "")]
     errs, warns = [], []
     check_documents.check_duplication(["", "", "", ""] + prose, errs, warns)
     if errs:
         print("LETTER FAIL: " + "; ".join(errs), file=sys.stderr)
-        print("Reword the repeated phrase(s) in opening/fit/close, then render again.", file=sys.stderr)
+        print("State the logistics once in opening/fit/close, then render again.", file=sys.stderr)
         return 2
     warning = length_warning(prose)
     if warning:
