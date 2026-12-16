@@ -30,8 +30,8 @@ fi
 # macOS has no flock/setsid/timeout, so tools/compat provides portable stand-ins.
 # They go LAST on PATH: the real commands win wherever they exist. The agent is
 # told the full path to the stand-in, because its shell may rebuild PATH.
-TIMEOUT_CMD=timeout
-command -v timeout >/dev/null 2>&1 || TIMEOUT_CMD="$ROOT/tools/compat/timeout"
+TIMEOUT_CMD=timeout   # pyenv.sh may already have put the stand-in on PATH
+case "$(command -v timeout 2>/dev/null)" in ""|*/tools/compat/timeout) TIMEOUT_CMD="$ROOT/tools/compat/timeout" ;; esac
 PATH="$PATH:$ROOT/tools/compat"; export PATH
 # The user's own browser: `open` on macOS, xdg-open elsewhere.
 OPEN_CMD=xdg-open
