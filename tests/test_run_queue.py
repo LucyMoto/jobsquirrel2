@@ -7,6 +7,16 @@ import os
 import stat
 import subprocess
 
+import pytest
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _links import link_dir  # noqa: E402
+
+pytestmark = pytest.mark.skipif(
+    os.name == "nt",
+    reason="POSIX-only: run_queue.sh / tools/compat need flock fd locks, fork and setsid; Windows is covered by test_run_queue_windows.py")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 STUB = """#!/bin/sh
@@ -32,7 +42,7 @@ def _exe(path, text):
 def _sandbox(tmp_path, rows):
     root = tmp_path / "root"
     (root / "state").mkdir(parents=True)
-    os.symlink(os.path.join(ROOT, "tools"), root / "tools")
+    link_dir(os.path.join(ROOT, "tools"), root / "tools")
     (root / "state" / "queue.tsv").write_text(
         "".join("\t".join(r) + "\n" for r in rows))
     (tmp_path / "prompts").mkdir()

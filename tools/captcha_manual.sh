@@ -12,6 +12,7 @@
 # Usage:  bash tools/captcha_manual.sh
 set -u
 ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 QUEUE="${QUEUE:-$ROOT/state/queue-captcha.tsv}"
 DONE="${DONE:-$ROOT/state/queue-captcha.done}"
 touch "$QUEUE" "$DONE"

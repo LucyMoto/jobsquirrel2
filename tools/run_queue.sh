@@ -19,14 +19,17 @@ set -u
 # idle camoufox processes. A server that was already healthy is reused and
 # left alone. Set KEEP_BROWSERS=1 to keep this run's servers for the next one.
 STARTED_PORTS=""
+WINLOCK=""            # Windows: the lock directory this run owns
 cleanup() {
   for _p in $(jobs -p); do kill "$_p" 2>/dev/null; done
   if [ "${KEEP_BROWSERS:-0}" != "1" ]; then
     for _port in $STARTED_PORTS; do kill_port "$_port"; done
   fi
+  [ -n "$WINLOCK" ] && rm -rf "$WINLOCK"
 }
 trap cleanup EXIT
 ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 cd "$ROOT" || exit 1   # the prompts, the duplicate guard and the agent all use repo-relative paths
 
 # Use the project venv (tools/install.sh) when there is one and none is active,
@@ -37,9 +40,55 @@ fi
 # macOS has no flock/setsid/timeout, so tools/compat provides portable stand-ins.
 # They go LAST on PATH: the real commands win wherever they exist. The agent is
 # told the full path to the stand-in, because its shell may rebuild PATH.
-TIMEOUT_CMD=timeout
-command -v timeout >/dev/null 2>&1 || TIMEOUT_CMD="$ROOT/tools/compat/timeout"
+TIMEOUT_CMD=timeout   # pyenv.sh may already have put the stand-in on PATH
+case "$(command -v timeout 2>/dev/null)" in ""|*/tools/compat/timeout) TIMEOUT_CMD="$ROOT/tools/compat/timeout" ;; esac
 PATH="$PATH:$ROOT/tools/compat"; export PATH
+
+# Windows (Git Bash) prepares documents only, one role at a time. There are no
+# file-descriptor locks, so one run is enforced with a lock directory holding this
+# shell's Windows pid, and with a single worker the in-run locks have nothing to do.
+WINDOWS=0
+case "$(uname -s)" in MINGW*|MSYS*) WINDOWS=1 ;; esac
+if [ "$WINDOWS" = "1" ]; then
+  if [ "${REVIEW:-0}" != "1" ] || [ "${LIGHT:-0}" = "1" ] || [ "${PREPARED:-0}" = "1" ]; then
+    echo "run_queue: on Windows only document preparation is available: run it with REVIEW=1" >&2
+    echo "  (without LIGHT or PREPARED), then submit each application yourself." >&2
+    exit 2
+  fi
+  [ "${PARALLEL:-1}" = "1" ] || echo "run_queue: Windows prepares one role at a time (PARALLEL=1)"
+  PARALLEL=1
+  ROOT="$(cygpath -m "$ROOT")"      # C:/... means the same to bash and to Windows programs
+  mkdir -p "$ROOT/state"
+  if ! mkdir "$ROOT/state/run.lock.d" 2>/dev/null; then
+    [ -f "$ROOT/state/run.lock.d/pid" ] || sleep 2      # another run may be writing it
+    if "$PY" "$ROOT/tools/winproc.py" alive "$ROOT/state/run.lock.d/pid"; then
+      echo "run_queue: another run_queue.sh is already active on this repo (state/run.lock.d)." >&2
+      exit 3
+    fi
+    echo "run_queue: reclaiming the lock of a run that has ended"
+    rm -rf "$ROOT/state/run.lock.d"
+    mkdir "$ROOT/state/run.lock.d" || exit 3
+  fi
+  WINLOCK="$ROOT/state/run.lock.d"
+  cat "/proc/$$/winpid" > "$WINLOCK/pid"
+  flock() {        # flock <fd>: nothing to do; flock <file> <command>: run the command
+    while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
+    shift
+    [ $# -eq 0 ] || "$@"
+  }
+fi
+
+# One agent task with a time limit. On Windows, timeout(1) leaves the agent's own
+# processes running, so winproc.py ends the whole task.
+run_agent_task() {
+  if [ "$WINDOWS" = "1" ]; then
+    local pf="$WINLOCK/prompt.txt"
+    printf '%s' "$1" > "$pf"
+    "$PY" "$ROOT/tools/winproc.py" timeout "$TASK_TIMEOUT" bash "$ROOT/tools/agent_run.sh" --prompt-file "$pf"
+  else
+    "$TIMEOUT_CMD" -k 30s "$TASK_TIMEOUT" bash "$ROOT/tools/agent_run.sh" "$1"
+  fi
+}
 
 QUEUE="${QUEUE:-$ROOT/state/queue.tsv}"
 DONE="${DONE:-$ROOT/state/queue.done}"
@@ -50,6 +99,7 @@ LOGS="$ROOT/state/logs"
 # time-window guess at run_queue.out that can pick up a concurrent or later run.
 runlog() { printf '%s\n' "$*" >> "$LOGS/run_queue.out"; printf '%s\n' "$*"; }
 SUMMARY_FILE="${SUMMARY_FILE:-$LOGS/run-summary-$$.md}"
+mkdir -p "$LOGS"
 : > "$SUMMARY_FILE"
 PARALLEL="${PARALLEL:-5}"
 # A submit task is a real browser session: several ATS forms take 10 to 15
@@ -73,21 +123,18 @@ ENGAGEMENT="${ENGAGEMENT:-fulltime}"   # fulltime | contract (uses the contract 
 CAMOUFOX_SERVER="${CAMOUFOX_SERVER:-http://127.0.0.1:9872}"
 CAMOUFOX_PORT="${CAMOUFOX_PORT:-9872}"
 
-# CV/letter filename prefix: env CV_PREFIX, else First_Last from config/profile.md,
-# else "CV". Generated files are named <prefix>_CV_<key>.docx / <prefix>_Motivation_<key>.docx.
-if [ -z "${CV_PREFIX:-}" ] && [ -f "$PROFILE" ]; then
-  _pname="$(grep -iE '^[[:space:]]*[-*][[:space:]]*full name[[:space:]]*:' "$PROFILE" | head -n1 | sed 's/^[^:]*:[[:space:]]*//')"
-  CV_PREFIX="$(printf '%s' "$_pname" | tr ' ' '_' | tr -cd 'A-Za-z0-9_')"
-fi
-CV_PREFIX="${CV_PREFIX:-CV}"
+# CV/letter filename prefix, resolved exactly as cv_builder does (tools/cv_prefix.sh).
+# shellcheck source=cv_prefix.sh
+. "$ROOT/tools/cv_prefix.sh"
 
 mkdir -p "$LOGS"; touch "$DONE"
+[ "$WINDOWS" = "1" ] && sed -i 's/\r$//' "$DONE"     # Python writes CRLF there
 
 # One run at a time on this repo. Each worker drives its own Camoufox browser and
 # the box has 8 cores: a second concurrent batch (an ad-hoc retry, a "quick"
 # prepare) does not add throughput, it makes every task 2-4x slower by thrashing.
 # The lock is per-ROOT and released automatically when the run exits.
-if command -v flock >/dev/null 2>&1; then
+if [ "$WINDOWS" != "1" ] && command -v flock >/dev/null 2>&1; then
   exec 9>>"$ROOT/state/run.lock"
   if ! flock -n 9; then
     holder="$(fuser state/run.lock 2>/dev/null | tr -d '[:space:]')"
@@ -189,7 +236,7 @@ ensure_server() {
   # The project venv may not have camoufox (it can live in the system/user
   # site-packages), so start the server with an interpreter that can import it.
   local py=""
-  for _p in python3 /usr/bin/python3 "$ROOT/.venv/bin/python3"; do
+  for _p in "$PY" python3 /usr/bin/python3; do
     command -v "$_p" >/dev/null 2>&1 || continue
     "$_p" -c 'import camoufox' >/dev/null 2>&1 && { py="$_p"; break; }
   done
@@ -279,7 +326,7 @@ build_prompt() {
   local company="$1"; role="$2"; url="$3"; cv="$4"; ats="$5"; key="$6"; server="$7"
   local REVIEW_MSG="" OUTCOMES="SUBMITTED|BLOCKED|CLOSED" CAPTCHA_RULE="" REPOST_FLAG=""
   [ -n "${REPOST_NOTE:-}" ] && REPOST_FLAG="--repost"
-  CAPTCHA_RULE="If a CAPTCHA / \"verify you are human\" / anti-bot challenge appears: do NOT solve or evade it. Record \`python3 tools/register.py --set --company \"$company\" --role \"$role\" --status BLOCKED --notes \"captcha: <exact challenge>\"\` and return STATUS BLOCKED."
+  CAPTCHA_RULE="If a CAPTCHA / \"verify you are human\" / anti-bot challenge appears: do NOT solve or evade it. Record \`python3 tools/register.py --set --key \"$key\" --company \"$company\" --role \"$role\" --status BLOCKED --notes \"captcha: <exact challenge>\"\` and return STATUS BLOCKED."
   local INTRO="You are applying to ONE job on behalf of the candidate described in config/profile.md. Repo: $ROOT (cwd). Do not touch other jobs."
   if [ "${REVIEW:-0}" = "1" ]; then
     OUTCOMES="PREPARED|BLOCKED|CLOSED"
@@ -336,7 +383,7 @@ Steps:
 ${REPOST_NOTE:-}
 0b. ELIGIBILITY CHECK (quick): confirm from profile.md that the role's location/work model, languages and authorisation still fit. If it is clearly excluded (or the posting is no longer live and cannot be found), record CLOSED with the reason and STOP. Do not redo any analysis beyond that.
 1. PRE-SUBMIT GATE (the only gate to run): \`python3 tools/check_documents.py ${LETTER_GATE}--cv documents/applications/${CV_PREFIX}_CV_$key.docx --company "<Company>" --jd state/job-descriptions/$key.md --ats-keywords state/ats/$key.txt --engagement $ENGAGEMENT --record\` - it must print RESULT: PASS (it re-stamps the receipt for the exact files you upload). If it FAILS, STOP: do not submit; record BLOCKED with the gate's reason.
-1b. COVER LETTER FALLBACK (only when the form marks a cover letter as mandatory and no letter was prepared): write a short, grounded letter to state/letters/$key.json with keys headline, title, engagement ("fulltime"), opening and fit, using state/kb-context/$key.md and state/cv-content/$key.json. Use the candidate's voice and only facts the CV/KB support. Render and gate it WITHOUT touching the CV: \`python3 tools/finalise_docs.py --key $key --company "<Company>" --role "$role" --jd state/job-descriptions/$key.md --ats state/ats/$key.txt --engagement $ENGAGEMENT --skip-cv --letter-mode yes\` - it must print RESULT: PASS and write the gate receipt. Then upload documents/applications/${CV_PREFIX}_Motivation_$key.docx, re-run the step 1 gate with \`--letter documents/applications/${CV_PREFIX}_Motivation_$key.docx\`, and add the same \`--letter documents/applications/${CV_PREFIX}_Motivation_$key.docx\` to the step 3 record command. If the letter cannot be generated or gated, record BLOCKED.
+1b. COVER LETTER FALLBACK (only when the form marks a cover letter as mandatory and no letter was prepared): write a short, grounded letter to state/letters/$key.json with lang copied from the CV pack, headline, title, engagement "$ENGAGEMENT", opening, fit, explicit employer_in_italy and optional close, following config/cover-letter.md if it exists, else docs/COVER-LETTER.md, using state/kb-context/$key.md and state/cv-content/$key.json. Use the candidate's voice and only facts the CV/KB support. Render and gate it WITHOUT touching the CV: \`python3 tools/finalise_docs.py --key $key --company "<Company>" --role "$role" --jd state/job-descriptions/$key.md --ats state/ats/$key.txt --engagement $ENGAGEMENT --skip-cv --letter-mode yes\` - it must print RESULT: PASS and write the gate receipt. Then upload documents/applications/${CV_PREFIX}_Motivation_$key.docx, re-run the step 1 gate with \`--letter documents/applications/${CV_PREFIX}_Motivation_$key.docx\`, and add the same \`--letter documents/applications/${CV_PREFIX}_Motivation_$key.docx\` to the step 3 record command. If the letter cannot be generated or gated, record BLOCKED.
 2. Apply via the Camoufox browser: fill fields with profile.md values, upload the prepared CV $LETTER_UPLOAD, answer questions honestly, submit. Verify a success/thank-you page.
    Multi-step forms (Workday etc): the footer button is [data-automation-id="pageFooterNextButton"] (Save and Continue). If a save is rejected, read the Error-* text and fix exactly the field it names (usually a custom dropdown - use \`pick\`).
 2b. EMAIL VERIFICATION (mandatory): read the candidate's Gmail with a poll instead of a sleep - \`.venv/bin/python tools/email_verify.py --wait 90 --query 'newer_than:2h (from:teamtailor-mail.com OR from:join.com OR "Complete the application" OR "Security code for your application" OR "verify your email" OR "Activate your account")'\` returns as soon as a message with a link or code arrives - and COMPLETE it in THIS browser. Do NOT record SUBMITTED until a real confirmation is seen. If verification remains pending, record BLOCKED.
@@ -368,10 +415,10 @@ ${REPOST_NOTE:-}
    - If the location/work model is UNCLEAR, do NOT apply: record BLOCKED with note "location unclear" and STOP.
    - Only if eligible, continue.
    - ELIGIBILITY OVERRIDE (takes precedence over step 0b if set): ${ELIGIBILITY_OVERRIDE:-none}
-0c. DETERMINISTIC PREP (one command): \`python3 tools/prepare_role.py --key $key --company "$company" --role "$role"\`. It extracts ATS keywords, builds the GraphRAG context (reused when the JD hash is unchanged), classifies the role, verifies the archetype with check_alignment, and seeds state/cv-content/$key.json from the closest grounded pack. It prints PREP/CONTENT and writes state/briefs/$key.md. If it prints PREP FAIL: HIGH scam signal, record BLOCKED with the signal and STOP - never prepare or submit that role, never download or install software, never join a chat-only interview. If it fails alignment, record CLOSED/BLOCKED with its reason and STOP. If the archetype is clearly wrong, rerun with \`--cv <Archetype>\`; never submit a misaligned CV.
+0c. DETERMINISTIC PREP (one command): \`python3 tools/prepare_role.py --key $key --company "$company" --role "$role"\`. It extracts ATS keywords, builds the GraphRAG context (reused when the JD hash is unchanged), classifies the role, verifies the archetype with check_alignment, and seeds state/cv-content/$key.json from the closest grounded pack. It prints PREP/CONTENT and writes state/briefs/$key.md. If it prints PREP FAIL: HIGH scam signal, record BLOCKED with the signal and STOP - never prepare or submit that role, never download or install software, never join a chat-only interview. Exit code 4 means the candidate is ineligible: record CLOSED with the reason and STOP. Exit code 5 means eligibility is unknown: record BLOCKED with the reason and STOP. Every CLOSED or BLOCKED is recorded with \`python3 tools/register.py --set --key "$key" --company "$company" --role "$role" --status <STATUS> --notes "<reason>"\`. If it fails alignment, record CLOSED/BLOCKED with its reason and STOP. If the archetype is clearly wrong, rerun with \`--cv <Archetype>\`; never submit a misaligned CV.
 1. READ ONCE: state/briefs/$key.md (full JD + grounded context + paths) and state/cv-content/$key.json. These are the grounding for the CV and letter.
-1b. TAILOR THE SEED PACK with the edit tool - do NOT rewrite the whole JSON. Every role, date and fact is already there. Rewrite only: profile (150-180 words, high-level summary, no tool names), tagline, skills (7-9 lines), selected_work (5-6 items), and the role-specific bullet selection/order/rephrasing. Keep EVERY role and ALL key achievements with their metrics and technologies; split compound bullets; add delivery/team bullets where evidenced; weave role terms in naturally - NO fabrication, NO AI-slop, NO keyword stuffing. Content budget 32-38 bullets: 6-8 for the two most recent/relevant roles, 4-6 middle, 2-3 earliest. If the seed pack is missing an evidenced achievement from the brief/KB, add it.
-1c. COVER LETTER (only if required): read state/letters/$key.need, written by prepare_role. If it starts with "required:", write state/letters/$key.json with headline, title, engagement "$ENGAGEMENT", opening, fit (optional salutation/recipient), grounded in the brief/KB and config/profile.md. If it starts with "optional:", do NOT write a letter: the advert does not ask for one. Keep employers and dates accurate, past roles in past tense, no embellishment or invented links. NEVER repeat a phrase of four or more words anywhere in the letter (opening + fit): the gate fails on repeated phrases and duplicated logistics (notice, relocation, availability). Do not reuse a sentence or its opening; vary the wording, and say a thing once.
+1b. TAILOR THE SEED PACK with the edit tool - do NOT rewrite the whole JSON. Every role, date and fact is already there. Write in the pack's "lang" (the advert's language). Tailor only: profile (high-level, no tool names), tagline, skills, selected_work, and the selection, order and wording of the bullets. Each claim keeps its "facts" ids: tools/claims.py checks it against exactly those facts. Never change a quantity, date, qualification, employment relationship or "estimated" qualifier. Page limits and any advisory content targets come from config/matching.json (cv.*). Never pad; if it overflows, tighten the wording, then leave out the least relevant bullets and projects. Weave role terms in naturally - NO fabrication, NO AI-slop, NO keyword stuffing. FOLLOW the CV guide (read it first): config/cv-guide.md if it exists, else docs/CV-CONTENT.md; the brief's "CV guide:" line names the one to use.
+1c. COVER LETTER (only if required): read state/letters/$key.need, written by prepare_role. If it starts with "required:", write state/letters/$key.json with lang copied from the CV pack, headline, title, engagement "$ENGAGEMENT", opening, fit (paragraphs separated by a blank line), optional close (and optional salutation/recipient), grounded in the brief/KB and config/profile.md. FOLLOW the letter guide (read it first): config/cover-letter.md if it exists, else docs/COVER-LETTER.md. the letter answers "what can this candidate do for the employer, and why interview them?"; the career history is the evidence, not the message. Open with the value proposition, build the body around the three most important ways the candidate can contribute (employer need -> capability -> evidence -> benefit), 250-350 words (up to ~400 for senior roles), no CV recap, no cliches, gaps handled once and constructively. The practical paragraph (location, availability, authorisation) is added automatically: do not repeat it in the prose. For an employer in Italy set "employer_in_italy": true (the candidate's closing note is then added automatically); set false for a foreign employer. If it starts with "optional:", do NOT write a letter: the advert does not ask for one. Keep employers and dates accurate, past roles in past tense, no embellishment or invented links. Review repeated phrases as warnings. Preserve accurate names and technical terms. Cut repeated arguments even when paraphrased. Duplicated logistics (notice, relocation, availability) still fail the gate.
 1d. FINALISE (render + measure + gate in ONE command): \`python3 tools/finalise_docs.py --key $key --company "$company" --role "$role" --jd state/job-descriptions/$key.md --ats state/ats/$key.txt --engagement $ENGAGEMENT\` and, in REVIEW mode only, add \`--record-prepared ${REPOST_FLAG}\`. It renders the CV with --require-fill, renders the letter only when the advert requires one, runs the pre-submit gate with --record, and (in REVIEW) records PREPARED only on PASS. If it reports THIN/FILL FAIL or gate FAIL, read the reason, fix the pack/letter and rerun; never bypass or hand-edit the rendered file. Make all edits in one pass; do not re-render after every small change.
 4. Apply via the Camoufox browser: fill fields, upload the targeted CV documents/applications/${CV_PREFIX}_CV_$key.docx (ATS-safe) and the prepared letter if one exists, answer questions honestly using the identity and standard answers in config/profile.md (work authorisation etc.), submit. Verify a success/thank-you page.
    If the form has a REQUIRED cover-letter upload and no letter was prepared, write state/letters/$key.json now (same rules), run \`python3 tools/finalise_docs.py --key $key --company "$company" --role "$role" --jd state/job-descriptions/$key.md --ats state/ats/$key.txt --engagement $ENGAGEMENT --letter-mode yes\` and upload the rendered letter. If the field is optional, leave it empty.
@@ -388,7 +435,7 @@ ${REPOST_NOTE:-}
    - Email verification required: complete it (step 4b).
    ${CAPTCHA_RULE}
 5. On success: \`python3 tools/record_submission.py --company "<Company>" --role "$role" --ats "$ats" --url "$url" --key $key --cv documents/applications/${CV_PREFIX}_CV_$key.docx --status SUBMITTED --evidence "<confirmation>"\`. Add \`--letter documents/applications/${CV_PREFIX}_Motivation_$key.docx\` to that command only if the letter exists; otherwise omit it.
-If, after step 4c, a genuine blocker remains (an unsolvable CAPTCHA/anti-bot challenge, or a login wall with no stored credentials), record it with the workarounds you tried: \`python3 tools/register.py --set --company "<Company>" --role "$role" --status BLOCKED --notes "blocker: <exact>; tried: <workarounds>"\` and stop. Never fabricate a submission.
+If, after step 4c, a genuine blocker remains (an unsolvable CAPTCHA/anti-bot challenge, or a login wall with no stored credentials), record it with the workarounds you tried: \`python3 tools/register.py --set --key "$key" --company "<Company>" --role "$role" --status BLOCKED --notes "blocker: <exact>; tried: <workarounds>"\` and stop. Never fabricate a submission.
 
 Return exactly one line: STATUS <Company> | $role | $OUTCOMES | <reason> | CV: documents/applications/${CV_PREFIX}_CV_$key.docx | letter: <the letter path if one exists, otherwise 'none (not required)'>
 EOF
@@ -466,7 +513,7 @@ sys.exit(0 if isinstance(d,dict) and sys.argv[2] in d else 1)' "${ROOT:-.}/state
     echo "${key:-$company|$role}" >> "$DONE"
     return 0
   fi
-  dup="$(is_duplicate "$company" "$role")"
+  dup="$(is_duplicate "$company" "$role" | tr -d '\r')"
   REPOST_NOTE=""
   if [ -n "$dup" ]; then
     # Applying twice to the same role burns a worker and a model budget for no
@@ -535,7 +582,7 @@ sys.exit(0 if isinstance(d,dict) and sys.argv[2] in d else 1)' "${ROOT:-.}/state
   if [ -n "${url:-}" ]; then
     host="$(printf '%s' "$url" | sed -E 's#^[A-Za-z]+://([^/]+).*#\1#' | tr 'A-Z' 'a-z' | sed 's/^www\.//')"
   fi
-  if [ -n "$host" ] && [ -f "$ROOT/state/browser-affinity.json" ]; then
+  if [ "$WINDOWS" != "1" ] && [ -n "$host" ] && [ -f "$ROOT/state/browser-affinity.json" ]; then
     aff="$(python3 - "$ROOT/state/browser-affinity.json" "$host" <<'PYAFFHOST'
 import json, sys
 try:
@@ -558,6 +605,7 @@ PYAFFHOST
     fi
   fi
   runlog "START $(date +%H:%M:%S) $company | $role"
+  [ -n "$WINLOCK" ] && printf '%s|%s' "$company" "$role" > "$WINLOCK/task"
   prompt="$(build_prompt "$company" "$role" "$url" "$cv" "$ats" "$key" "$server")"
   if [ "$REVIEW" = "1" ]; then
     # The apply steps must not reach a review run at all: an agent reading them
@@ -572,13 +620,21 @@ REVIEW RUN ENDS HERE. Do NOT open the browser, do NOT upload, do NOT run record_
     # the session and LinkedIn would treat it as suspicious.
     flock -x "$hostlock" "$TIMEOUT_CMD" -k 30s "$TASK_TIMEOUT" bash "$ROOT/tools/agent_run.sh" "$prompt" >"$log" 2>&1 </dev/null 9>&-
   else
-    "$TIMEOUT_CMD" -k 30s "$TASK_TIMEOUT" bash "$ROOT/tools/agent_run.sh" "$prompt" >"$log" 2>&1 </dev/null 9>&-
+    run_agent_task "$prompt" >"$log" 2>&1 </dev/null 9>&-
   fi
   rc=$?
-  # The outcome is the third |-separated field of the agent's last STATUS line:
-  # "STATUS <Company> | <role> | BLOCKED | <reason> | CV: ...". (Taking the last
-  # capitalised word instead picked up letters from the reason or the CV path.)
-  outcome="$(grep -aoE 'STATUS .*' "$log" 2>/dev/null | tail -1 | awk -F'|' '{print $3}' | tr -cd 'A-Z_')"
+  [ -n "$WINLOCK" ] && rm -f "$WINLOCK/task"
+  # The outcome is the first |-separated field after the company and role of the
+  # agent's last STATUS line that names a register status:
+  # "STATUS <Company> | <role> | BLOCKED | <reason> | CV: ...". A role may itself
+  # contain "|" ("Consultant | Logistics | Milan"), so the third field
+  # is not always the outcome; with no status field it is still the fallback.
+  # (Taking the last capitalised word instead picked up letters from the reason
+  # or the CV path.)
+  outcome="$(grep -aoE 'STATUS .*' "$log" 2>/dev/null | tail -1 | awk -F'|' '
+    { for (i = 3; i <= NF; i++) { f = $i; gsub(/[^A-Z_]/, "", f)
+        if (f ~ /^(QUEUED|SUBMITTED|INTERVIEW|OFFER|REJECTED|BLOCKED|MANUAL|PREPARED|IN_PROGRESS|CLOSED)$/) { print f; exit } }
+      f = $3; gsub(/[^A-Z_]/, "", f); print f }')"
   # A BLOCKED task is a wall the main harness could not classify. Hand exactly
   # that page to the separate adaptive harness (its own port and profile). It may
   # solve a form or widget; it must never solve a security control, and it says
@@ -761,6 +817,7 @@ _seniority() {
 has_pending() {
   local line
   while IFS= read -r line; do
+    line="${line%$'\r'}"      # a queue written by Python on Windows has CRLF
     [ -z "$line" ] && continue
     case "$line" in \#*) continue ;; esac
     _line_done "$line" && continue
@@ -775,6 +832,7 @@ pop_next() {
   {
     flock -x 9
     while IFS= read -r line; do
+      line="${line%$'\r'}"
       [ -z "$line" ] && continue
       case "$line" in \#*) continue ;; esac
       [ -z "${line%%$'\t'*}" ] && continue

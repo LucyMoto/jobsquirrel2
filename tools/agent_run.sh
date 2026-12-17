@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
+ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 # Run one headless agent task with whichever coding-agent CLI is configured, so
 # the runners are not tied to one vendor.
 #
 #   bash tools/agent_run.sh "<prompt>"   # run the task (output on stdout/stderr)
+#   bash tools/agent_run.sh --prompt-file <file>   # same, prompt in a file (deleted once read)
 #   bash tools/agent_run.sh --which      # print the agent that would be used
 #
 # Env:
@@ -22,7 +25,8 @@ set -u
 # Environment variables still win, so a runner/CI can override either one.
 AGENT_CFG_FILE="${AGENT_CFG:-$HOME/.config/job-search/agent.json}"
 if [ -f "$AGENT_CFG_FILE" ]; then
-  eval "$(python3 - "$AGENT_CFG_FILE" <<'PY' 2>/dev/null
+  # tr: Python prints CRLF on Windows, and a stray \r would end up in the values.
+  eval "$(python3 - "$AGENT_CFG_FILE" <<'PY' 2>/dev/null | tr -d '\r'
 import json, os, re, shlex, sys
 try:
     d = json.load(open(sys.argv[1]))
@@ -150,11 +154,15 @@ if [ "${1:-}" = "--which" ]; then
   printf '%s\n' "$agent"
   exit 0
 fi
-if [ $# -ne 1 ]; then
-  echo "usage: bash tools/agent_run.sh \"<prompt>\" | --which" >&2
+if [ "${1:-}" = "--prompt-file" ] && [ $# -eq 2 ]; then
+  prompt="$(cat "$2")" || exit 66
+  rm -f "$2"
+elif [ $# -eq 1 ]; then
+  prompt="$1"
+else
+  echo "usage: bash tools/agent_run.sh \"<prompt>\" | --prompt-file <file> | --which" >&2
   exit 64
 fi
-prompt="$1"
 
 case "$agent" in
   local|llamacpp)
@@ -201,7 +209,7 @@ case "$agent" in
     # the employer's own apply page, and run the pipeline's Python tools (some
     # wrapped in timeout, as the prompt asks).
     tmo="${TIMEOUT_CMD:-timeout}"
-    allowed="${CLAUDE_ALLOWED_TOOLS:-Read Write Edit Glob Grep WebSearch WebFetch Bash(python3 *) Bash(.venv/bin/python *) Bash(timeout *) Bash(sleep *)}"
+    allowed="${CLAUDE_ALLOWED_TOOLS:-Read Write Edit Glob Grep WebSearch WebFetch Bash(python3 *) Bash(.venv/bin/python *) Bash(.venv/Scripts/python.exe *) Bash(timeout *) Bash(sleep *)}"
     # On macOS the portable timeout is used; allow its exact path too. A path
     # containing a space cannot go in --allowedTools (space-separated rules), so
     # leave it out rather than emit a rule that never matches.

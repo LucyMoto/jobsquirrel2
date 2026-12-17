@@ -24,13 +24,14 @@ import os
 import re
 import sys
 
-RANKS = [
-    (6, ("chief", "cto", "cio", "ciso", "cdo", "cpo", "svp", "vice president", "vp")),
-    (5, ("director", "head of")),
-    (4, ("principal", "staff")),
-    (3, ("lead", "manager")),
-    (2, ("senior", "sr ")),
-]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import matching  # noqa: E402
+
+# Seniority ranks and order come from config/matching.json ("seniority"); the
+# original most-senior-first ranks are in config/matching.example.json.
+_SEN = matching.load().get("seniority", {})
+ORDER = _SEN.get("order", "most_senior_first")
+RANKS = [(int(r), tuple(k)) for r, k in _SEN.get("ranks", [])]
 
 
 def seniority(role: str) -> int:
@@ -70,7 +71,8 @@ def main() -> int:
                 continue
             rows.append(fields)
 
-    ordered = rows if args.keep_file_order else sorted(rows, key=lambda f: -seniority(f[1]))
+    keep = args.keep_file_order or ORDER == "file"
+    ordered = rows if keep else sorted(rows, key=lambda f: -seniority(f[1]))
 
     out_lines = header + ["\t".join(f) for f in ordered]
     if args.dry_run:

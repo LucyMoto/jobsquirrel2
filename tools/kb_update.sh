@@ -6,6 +6,7 @@
 #   bash tools/kb_update.sh
 set -u
 ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 cd "$ROOT" || exit 1
 GR="$ROOT/kb/graphrag"
 

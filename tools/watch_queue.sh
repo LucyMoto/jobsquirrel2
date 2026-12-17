@@ -4,4 +4,5 @@
 # Keys: q/Esc quit, r refresh.  Usage: bash tools/watch_queue.sh [--queue PATH]
 set -u
 ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 exec python3 "$ROOT/tools/watch_queue.py" "$@"

@@ -6,6 +6,7 @@
 #   bash tools/setup_accounts.sh --check    # same (alias)
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 PY="${PYTHON:-python3}"
 CONFIG_DIR="$HOME/.config/job-search"
 if [ -f "$ROOT/tools/google_config.py" ]; then

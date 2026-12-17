@@ -9,11 +9,19 @@ import pytest
 from docx import Document
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRIVATE_PROFILE = os.path.join(ROOT, "config", "profile.md")
+CONFIG_DIR = os.environ.get("JOBSQUIRREL_CONFIG_DIR") or os.path.join(ROOT, "config")
 
 
-@pytest.mark.skipif(not os.path.exists(PRIVATE_PROFILE), reason="private config/profile.md not present")
 def test_role_line_is_not_rendered(tmp_path):
+    # A configured candidate of our own, so the renderer has a name and email.
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    for name in os.listdir(CONFIG_DIR):
+        if ".example." in name:
+            (cfg / name).write_bytes(open(os.path.join(CONFIG_DIR, name), "rb").read())
+    (cfg / "profile.md").write_text("- full name: Jane Doe\n- email: jane@doe.test\n", encoding="utf-8")
+    (cfg / "matching.json").write_bytes((cfg / "matching.example.json").read_bytes())
+    env = dict(os.environ, JOBSQUIRREL_CONFIG_DIR=str(cfg))
     pack = {
         "key": "demo-role",
         "company": "Acme",
@@ -32,8 +40,8 @@ def test_role_line_is_not_rendered(tmp_path):
     out.mkdir()
     subprocess.run([sys.executable, os.path.join(ROOT, "tools", "cv_target.py"),
                     "--key", "demo-role", "--content", str(src), "--out", str(out), "--no-pdf"],
-                   check=True, capture_output=True)
-    doc = Document(str(out / "Peter_Hollas_CV_demo-role.docx"))
+                   check=True, capture_output=True, env=env)
+    doc = Document(str(out / "Jane_Doe_CV_demo-role.docx"))
     text = "\n".join(p.text for p in doc.paragraphs)
     assert "WIDGET ENGINEER" not in text
     assert "A profile paragraph." in text

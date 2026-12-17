@@ -18,6 +18,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gmail_readonly as G
+import winproc
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def messages(query, max_results=5):
@@ -34,17 +37,14 @@ def messages(query, max_results=5):
 
 def open_link(link):
     # Prefer the user's real browser so the click is visible and uses their session.
-    try:
-        subprocess.Popen(["xdg-open", link], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if winproc.open_url(link):
         print("  opened in your browser")
         return
-    except FileNotFoundError:
-        pass
     try:
-        r = subprocess.run(["python3", "tools/camoufox_browser.py", "--server",
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "camoufox_browser.py"), "--server",
                             os.environ.get("CAMOUFOX_SERVER", "http://127.0.0.1:9872"),
                             "nav", link],
-                           capture_output=True, text=True, timeout=45)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45)
         print("  camoufox:", (r.stdout or r.stderr).strip()[:200])
     except Exception:
         print("  open manually:\n   ", link)
@@ -65,7 +65,7 @@ def main():
     if not query and args.domain:
         query = (f"newer_than:{args.days}d from:{args.domain} "
                  f"(verify OR verification OR confirm OR confirmation OR activate "
-                 f'OR "verification code" OR "confirm your email")')
+                 f'OR "verification code" OR "confirm your email" OR verifica OR conferma OR codice)')
     if not query:
         ap.error("provide --query or --domain")
 

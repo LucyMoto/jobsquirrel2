@@ -21,12 +21,11 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.path.join(ROOT, "state")
 EMB_URL = os.environ.get("EMBEDDINGS_URL", "http://127.0.0.1:11435")
-PLACEHOLDERS = ("your name", "example", "jane doe", "test name", "lorem ipsum")
 
 
 def _run(cmd, timeout=15):
     try:
-        return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -36,13 +35,6 @@ def _has_module(name):
         return importlib.util.find_spec(name) is not None
     except (ImportError, ValueError):
         return False
-
-
-def _read(path):
-    try:
-        return open(path, encoding="utf-8", errors="ignore").read()
-    except OSError:
-        return ""
 
 
 def _size(path):
@@ -91,6 +83,25 @@ def _storage_detail():
     return "; ".join(parts)
 
 
+def config_problems(path):
+    """Reasons a config file still looks like a template, by the same rule as ``init_config.py --check``.
+
+    Parameters
+    ----------
+    path : str
+        A file in ``config/``.
+
+    Returns
+    -------
+    list of str
+        Empty when the file looks filled in. A real sentence that merely
+        contains a word such as "example" is not a placeholder.
+    """
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import init_config
+    return init_config._looks_placeholder(path)
+
+
 def checks():
     out = []
 
@@ -104,18 +115,28 @@ def checks():
         add(f"python:{mod}", _has_module(mod), "" if _has_module(mod) else "pip install python-docx rich",
             warn=(mod == "rich"))
 
-    venv = os.path.join(ROOT, ".venv", "bin", "python3")
-    add("venv", os.path.exists(venv), ".venv/bin/python3" if os.path.exists(venv) else "run tools/install.sh",
-        warn=True)
+    venvs = [os.path.join(ROOT, ".venv", "Scripts", "python.exe"), os.path.join(ROOT, ".venv", "bin", "python")]
+    venv = next((v for v in venvs if os.path.exists(v)), "")
+    add("venv", bool(venv), os.path.relpath(venv, ROOT) if venv else "run tools/install.sh", warn=True)
+
+    # External tools must actually run, not merely exist: soffice renders the
+    # PDF; pdftotext/pdfinfo measure page fill and check readability.
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import sysbin
+    for tool, args in (("soffice", ["--version"]), ("pdftotext", ["-v"]), ("pdfinfo", ["-v"])):
+        exe = sysbin.find_exe(tool)
+        r = _run([exe] + args, timeout=60) if exe else None
+        ok = bool(r and r.returncode == 0)
+        ver = ((r.stdout or r.stderr).strip().splitlines() or [""])[0][:60] if r else ""
+        add(f"tool:{tool}", ok, ver if ok else (f"{exe} did not run" if exe else "not installed"))
 
     for name in ("profile.md", "cv.json", "archetypes.json"):
         p = os.path.join(ROOT, "config", name)
         if not os.path.isfile(p):
             add(f"config:{name}", False, "missing")
             continue
-        low = _read(p).lower()
-        placeholder = any(tok in low for tok in PLACEHOLDERS)
-        add(f"config:{name}", not placeholder, "placeholder content" if placeholder else "ok")
+        reasons = config_problems(p)
+        add(f"config:{name}", not reasons, reasons[0] if reasons else "ok")
 
     idx = os.path.join(ROOT, "kb", "graphrag", "output", "entities.parquet")
     add("kb:index", os.path.isfile(idx), "run tools/setup_kb.sh" if not os.path.isfile(idx) else "ok",

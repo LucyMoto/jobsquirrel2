@@ -25,7 +25,8 @@ config/archetypes.json ┘                         check_alignment / check_docum
 | File | What it holds |
 |---|---|
 | `config/profile.md` | Identity, work authorisation, languages, availability, pay, **eligibility** and **accuracy** rules, EEO answers. Read as `- key: value`. |
-| `config/cv.json` | The CV as data: `experience[]`, `projects[]`, `skills[]`, `education[]`, `certifications[]`, `languages[]`, `sidebar{}`. Ground truth for the gate. |
+| `config/cv.json` | The CV as data. Either the original flat shape (`experience[]`, `projects[]`, `skills[]`, `education[]`, `certifications[]`, `languages[]`, `sidebar{}`) or schema 2 (`facts` + bilingual `wording`, read through `cvdata.py`). Ground truth for the gate. |
+| `config/matching.json` | Role families, synonyms, eligibility, CV page rules and the API budget; see [CONFIGURATION.md](CONFIGURATION.md). |
 | `config/archetypes.json` | Role-family templates: `{key,title,headline,tagline,opening,profile,fit,skills,tags}`. |
 
 If `config/profile.md` / `cv.json` / `archetypes.json` are absent, the tools fall
@@ -73,12 +74,14 @@ sorts the queue file itself by seniority.
 ## Tools by role
 
 - **Build**: `cv_builder.py` (library), `build_archetypes.py`, `cv_target.py`, `cv_fill.py`,
-  `make_letter.py`, `fix_letterheads.py`.
+  `make_letter.py`, `render_letter.py`, `fix_letterheads.py`, `cvdata.py` (schema-2 cv.json), `i18n.py` (EN/IT text).
 - **Gate**: `check_alignment.py` (role family ↔ CV), `check_documents.py`
   (pre-submit), `ats_keywords.py` (coverage), `facts.py` (claim/tense checks),
   `gate_receipt.py` (hash-stamped PASS receipts; `record_submission.py` refuses a
   `SUBMITTED` row without one), `jd_guard.py` (a role needs a saved job ad before
-  it is queued).
+  it is queued), `fit_report.py` (technical / professional / eligibility fit),
+  `claims.py` (each CV claim against its cited facts), `check_readability.py`
+  (DOCX and PDF carry the same content, in order).
 - **Record**: `register.py`, `record_submission.py`, `outcomes.py`.
 - **Email**: `gmail_readonly.py`, `gmail_reconcile.py`, `email_triage.py`
   (language-agnostic review hints), `gmail_calendar_auth.py`, `gmail_send.py`,

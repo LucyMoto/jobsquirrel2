@@ -22,10 +22,11 @@ jobs:
         run: pip install pytest python-docx rich pandas cryptography
 
       - name: Compile Python
-        run: python -m py_compile tools/*.py tools/compat/*
+        # tools/compat/python3 is a bash shim (checked below), the others are Python.
+        run: python -m py_compile tools/*.py tools/compat/flock tools/compat/setsid tools/compat/timeout
 
       - name: Syntax-check shell
-        run: bash -n tools/*.sh install.sh
+        run: bash -n tools/*.sh install.sh tools/compat/python3
 
       - name: Run tests
         run: python -m pytest -q

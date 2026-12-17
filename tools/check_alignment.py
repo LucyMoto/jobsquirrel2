@@ -6,12 +6,17 @@ the WRONG KIND of CV (e.g. an AI-Architect CV sent to a backend/systems req). Th
 classifies the role's family from the job description and checks that the chosen CV
 archetype actually foregrounds that family's must-have stack.
 
+Every rule (families, must-haves, accepted archetypes, out-of-profile domains and
+languages) comes from config/matching.json (tools/matching.py); the original
+repository's rules are in config/matching.example.json and apply only to an
+unconfigured install.
+
 Usage:
   python3 tools/check_alignment.py --cv documents/archetypes/X.docx \
       --jd state/job-descriptions/y.md
   python3 tools/check_alignment.py --cv X.docx --keywords "Rust,gRPC,distributed,Kafka,Linux"
 
-Exit codes: 0 aligned, 1 misaligned.
+Exit codes: 0 aligned, 1 misaligned, 2 configuration error.
 """
 import argparse
 import json
@@ -20,149 +25,34 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import matching as MATCH
 import stateio
 
 from docx import Document
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Keywords per family (lowercase, substring-matched on the JD text).
-FAMILIES = {
-    "systems_backend": ["rust", "c++", "golang", " go ", "go,", "java", "grpc", "protobuf",
-                        "arrow", "distributed", "embedded", "robotics", "firmware",
-                        "networking", "routing", "linux", "kafka", "streaming", "rest",
-                        "graphql", "low-latency", "low latency", "real-time", "real time",
-                        "backend", "scylla", "cassandra", "postgres", "database", "protocol"],
-    "ai_ml": ["llm", "rag", "agentic", "agent", "mcp", "embedding", "vector", "fine-tun",
-              "pytorch", "tensorflow", "nlp", "prompt", "guardrail", "generative",
-              "machine learning", "ml engineer", "evals", "evaluation"],
-    "data_science": ["data scien", "forecast", "statistic", "optimis", "optimiz", "monte carlo",
-                     "experiment", "a/b", "pandas", "numpy", "scikit", "time series"],
-    "platform_devops": ["kubernetes", "terraform", " docker", "ci/cd", "observability",
-                        "prometheus", "grafana", "sre", "aws", "gcp", "azure", "cloud",
-                        "platform engineer", "infrastructure"],
-    "security": ["security engineer", "iam", "zero trust", "incident response", "soc",
-                 "penetration", "threat", "vulnerability", "saml", "oauth", "secops"],
-    "leadership": ["engineering manager", "head of engineering", "director of engineering",
-                   "vp of engineering", "people management", "line manager", "manage a team",
-                   "lead a team", "managing engineers", "head of data"],
-    "consulting": ["consultant", "consulting", "konsult", "management consultant",
-                   "it consultant", "technology consultant", "advisory"],
-}
+try:
+    CFG = MATCH.load()
+    CONFIG_ERROR = ""
+except MATCH.ConfigError as exc:   # reported by main(); never fall back silently
+    CFG, CONFIG_ERROR = {"alignment": {}}, str(exc)
 
-# Must-have tokens the CV has to contain for a given role family.
-MUST = {
-    "systems_backend": {
-        "languages(≥2)": ("rust", "c++", "golang", " go,", "java", "c#"),
-        "systems": ("linux", "networking", "distributed", "kafka", "docker", "kubernetes",
-                    "database", "postgres", "scylla", "cassandra", "rest", "grpc"),
-    },
-    "ai_ml": {
-        "ai-core(≥2)": ("llm", "rag", "agent", "machine learning", "pytorch", "tensorflow", "nlp"),
-    },
-    "data_science": {
-        "ds-core(≥2)": ("data scien", "machine learning", "forecast", "pytorch", "tensorflow",
-                        "scikit", "statistic", "python"),
-    },
-    "platform_devops": {
-        "platform(≥2)": ("kubernetes", "docker", "terraform", "cloud", "aws", "gcp", "azure",
-                         "ci/cd", "observability", "prometheus"),
-    },
-    "security": {
-        "security(≥2)": ("security", "iam", "zero trust", "incident", "soc", "threat",
-                         "vulnerability", "saml", "oauth"),
-    },
-    "leadership": {
-        "leadership(≥1)": ("engineering manager", "head of", "director", "vp ", "led teams",
-                           "managed managers", "people management", "lead a team", "mentor"),
-    },
-    "consulting": {},
-}
-
-
-# Families that a given role family may legitimately be served by (archetype must be in the set).
-ACCEPT = {
-    "systems_backend": {"systems_backend"},
-    "ai_ml": {"ai_ml", "platform_devops"},
-    "platform_devops": {"platform_devops", "systems_backend"},
-    "data_science": {"data_science"},
-    "security": {"security"},
-    "leadership": {"leadership", "ai_ml"},
-    "consulting": {"consulting", "leadership", "ai_ml", "platform_devops", "security",
-                   "systems_backend", "data_science"},
-}
-
-# Domains this profile has NO production experience in. If the ROLE TITLE names one
-# of these, the role is out of profile no matter how well the keyword scores line up:
-# an "Android Engineer" ad still scores as systems_backend because it mentions Java,
-# REST, distributed, databases, etc., and a "Generative Audio" research ad still
-# scores as ai_ml because it mentions machine learning and PyTorch.
-MISFIT_TITLE = {
-    "mobile (Android/iOS)": [
-        r"\bandroid\b", r"\bios\b", r"\bkotlin\b", r"\bswift\b", r"\bswiftui\b",
-        r"\bjetpack\b", r"\breact native\b", r"\bflutter\b",
-        r"\bmobile (?:engineer|developer|app|platform)\b",
-    ],
-    "audio / speech ML": [
-        r"\baudio\b", r"\bspeech\b", r"\bvoice\b", r"\bacoustic\b", r"\basr\b", r"\btts\b",
-        r"\btext[- ]to[- ]speech\b", r"\bspeech[- ]to[- ]text\b", r"\bsignal processing\b",
-    ],
-    "embedded / hardware / firmware": [
-        r"\bembedded\b", r"\bfirmware\b", r"\brtos\b", r"\bmicrocontroller\b", r"\bfpga\b",
-        r"\bpcb\b", r"\bhardware\b", r"\brobotics\b", r"\bdriver development\b",
-    ],
-    "games / graphics": [
-        r"\bgame (?:engine|developer|programmer|engineer)\b",
-        r"\bgraphics (?:engineer|programmer)\b", r"\brendering engineer\b", r"\bshader\b",
-        r"\bunity\b", r"\bunreal\b",
-    ],
-}
-
-# Languages this profile does NOT use in production. A title that makes one of
-# these the primary language is out of profile even if the rest of the ad reads
-# like a supported family.
-MISFIT_LANG_TITLE = [
-    (r"c\+\+|\bcpp\b", "C++"),
-    (r"\bgolang\b|\(\s*go\s*\)|\bgo\s+(?:developer|engineer|backend|programmer)\b", "Go"),
-    (r"\bkotlin\b", "Kotlin"),
-    (r"\bswift\b", "Swift"),
-    (r"\.net\b", ".NET"),
-    (r"\bscala\b", "Scala"),
-    (r"\bruby\b|\brails\b", "Ruby"),
-    (r"\bphp\b", "PHP"),
-    (r"\belixir\b", "Elixir"),
-    (r"\berlang\b", "Erlang"),
-    (r"\bclojure\b", "Clojure"),
-    (r"\bhaskell\b", "Haskell"),
-    (r"\bobjective-c\b", "Objective-C"),
-    (r"\bperl\b", "Perl"),
-    (r"\bdart\b|\bflutter\b", "Dart/Flutter"),
-]
-
-# Tokens for languages/tech this profile does NOT use in production. Bare "go" is
-# only treated as the language inside explicit language/stack lines (see below),
-# so the English verb "go" in prose is never mistaken for Golang.
-UNSUPPORTED_TOKENS = {
-    "Go": ("golang", "go"),
-    "C++": ("c++", "cpp"),
-    ".NET": (".net",),
-    "Kotlin": ("kotlin",),
-    "Swift": ("swift",),
-    "Scala": ("scala",),
-    "Ruby": ("ruby", "ruby on rails"),
-    "PHP": ("php",),
-    "Elixir": ("elixir",),
-    "Erlang": ("erlang",),
-    "Clojure": ("clojure",),
-    "Haskell": ("haskell",),
-    "Objective-C": ("objective-c",),
-    "Perl": ("perl",),
-    "Dart/Flutter": ("dart", "flutter"),
-}
-# Unambiguous language tokens usable in prose requirement phrases.
-UNSUPPORTED_UNAMBIG = ("golang", "c++", "cpp", ".net", "kotlin", "swift",
-                       "scala", "ruby", "php", "elixir", "erlang", "clojure", "haskell",
-                       "objective-c", "perl", "dart", "flutter")
+_AL = CFG.get("alignment", {})
+MODE = _AL.get("match", "substring")
+TIE_POLICY = _AL.get("tie_policy", "first")
+OVERLAP_RATIO = _AL.get("overlap_ratio")
+FAMILIES = _AL.get("families", {})
+MUST = _AL.get("must", {})
+ACCEPT = {k: set(v) for k, v in _AL.get("accept", {}).items()}
+MISFIT_TITLE = _AL.get("misfit_title", {})
+MISFIT_LANG_TITLE = [tuple(x) for x in _AL.get("misfit_lang_title", [])]
+UNSUPPORTED_TOKENS = {k: tuple(v) for k, v in _AL.get("unsupported_tokens", {}).items()}
+UNSUPPORTED_UNAMBIG = tuple(_AL.get("unsupported_unambiguous", []))
+STRONG_DOMAIN_PHRASES = _AL.get("strong_domain_phrases", {})
+FRAMING_EXCLUDE = tuple(_AL.get("framing_exclude", []))
+LEAD_TITLE = re.compile(_AL["lead_title"], re.I) if _AL.get("lead_title") else None
+LEAD_SCOPE = _AL.get("lead_title_scope", "jd")
 
 
 def _tok_re(t):
@@ -173,6 +63,8 @@ def body_language_misfits(low):
     """Languages the job requires that are not in this profile's stack, found in the
     JD body (not just the title): explicit language/stack lines and requirement phrases."""
     out = []
+    if not UNSUPPORTED_TOKENS and not UNSUPPORTED_UNAMBIG:
+        return out
     for m in re.finditer(r"(?im)^\s*(?:languages?|tech(?:nology)?\s*stack|our\s+stack|stack)\s*[:：]\s*(.+)$", low):
         line = m.group(1)
         for lang, toks in UNSUPPORTED_TOKENS.items():
@@ -190,21 +82,6 @@ def body_language_misfits(low):
         if r not in seen:
             seen.add(r); res.append(r)
     return res
-
-
-# Specific phrases that only appear when the role is genuinely in a misfit domain
-# (used when the title is generic, e.g. "Backend Engineer" at an audio company).
-STRONG_DOMAIN_PHRASES = {
-    "mobile (Android/iOS)": [
-        r"android sdk", r"jetpack compose", r"ios app", r"\bxcode\b", r"play store",
-        r"app store", r"kotlin multiplatform", r"mobile app development",
-    ],
-    "audio / speech ML": [
-        r"speech recognition", r"text[- ]to[- ]speech", r"speech[- ]to[- ]text", r"\basr\b",
-        r"\btts\b", r"acoustic model", r"generative audio", r"audio ml", r"voice agent",
-        r"music generation", r"speech synthesis",
-    ],
-}
 
 
 def _all_paragraphs(doc):
@@ -228,28 +105,26 @@ def docx_paras(path):
 
 
 def framing(path):
-    """CV text WITHOUT the shared 'Tools & technologies' line, which every archetype
-    carries and which would otherwise mask a wrong archetype."""
+    """CV text without configured shared lines (e.g. a 'Tools & technologies' line
+    every archetype carries, which would otherwise mask a wrong archetype)."""
     paras = docx_paras(path)
-    keep = [p for p in paras if "tools & technologies" not in p and "scikit-learn" not in p]
+    keep = [p for p in paras if not any(x in p for x in FRAMING_EXCLUDE)]
     return " ".join(keep)
 
 
 def _term_count(text, term):
-    """Substring count, except bare 'rest' which means the REST API style.
-
-    Counting 'rest' as a plain substring also matched 'interest', 'interested'
-    and 'restaurant', which silently inflated systems_backend scores for ads
-    that contain no systems terms at all (e.g. an analytics-engineering req).
-    """
-    if term == "rest":
-        return len(re.findall(r"(?<![a-z])rest(?:ful)?(?![a-z])", text))
-    return text.count(term)
+    return MATCH.term_count(text, term, MODE)
 
 
 def classify(text):
+    """(family, scores). A tie or no signal is 'unclassified' under tie_policy=unclassified."""
     scores = {f: sum(_term_count(text, t) for t in terms) for f, terms in FAMILIES.items()}
+    if not scores:
+        return "unclassified", scores
+    ranked = sorted(scores.values(), reverse=True)
     fam = max(scores, key=scores.get)
+    if TIE_POLICY == "unclassified" and (ranked[0] == 0 or (len(ranked) > 1 and ranked[0] == ranked[1])):
+        return "unclassified", scores
     return fam, scores
 
 
@@ -257,7 +132,7 @@ def load_archetypes():
     """The configured CV archetypes (config/archetypes.json, falling back to the
     example). Keys drive which CVs exist; nothing about them is hard-coded."""
     for fn in ("archetypes.json", "archetypes.example.json"):
-        p = os.path.join(ROOT, "config", fn)
+        p = os.path.join(os.environ.get("JOBSQUIRREL_CONFIG_DIR") or os.path.join(ROOT, "config"), fn)
         if os.path.isfile(p):
             with open(p, encoding="utf-8") as fh:
                 data = json.load(fh)
@@ -269,7 +144,9 @@ ARCHETYPES = load_archetypes()
 
 
 def archetype_family(entry):
-    """Infer an archetype's role family from its own key/title/tagline/tags."""
+    """An archetype's role family: its explicit 'family', else inferred from its text."""
+    if entry.get("family"):
+        return entry["family"]
     text = " ".join(str(entry.get(k, "")) for k in ("key", "title", "headline", "tagline"))
     text += " " + " ".join(str(t) for t in (entry.get("tags") or []))
     return classify(text.lower())[0]
@@ -297,11 +174,17 @@ def meets(cv, groups):
     return ok, details
 
 
-# Leadership-titled roles may legitimately take the leadership CV regardless of family.
-LEAD_TITLE = re.compile(
-    r"\b(cto|cio|ciso|chief|head of|director|vp|vice president|engineering manager|"
-    r"manager|team lead|tech lead|technical lead|co-founder|founder|leader|lead)\b",
-    re.I)
+def allowed_families(role_fam, scores, title, low):
+    """Archetype families that may serve this role, including overlapping families."""
+    allowed = set(ACCEPT.get(role_fam, set()))
+    if OVERLAP_RATIO is not None and scores:
+        top = max(scores.values())
+        for fam, s in scores.items():
+            if top and s >= OVERLAP_RATIO * top:
+                allowed |= ACCEPT.get(fam, set())
+    if LEAD_TITLE is not None and LEAD_TITLE.search(title if LEAD_SCOPE == "title" else low):
+        allowed.add("leadership")
+    return allowed
 
 
 def main():
@@ -311,11 +194,14 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--keywords", default="")
     args = ap.parse_args()
+    if CONFIG_ERROR:
+        print(f"RESULT: FAIL - configuration: {CONFIG_ERROR}")
+        return 2
     stateio.ensure_paths(args.cv, args.jd)
 
     jd = ""
     if args.jd and os.path.isfile(args.jd):
-        jd = open(args.jd).read()
+        jd = open(args.jd, encoding="utf-8").read()
     if args.keywords:
         jd += " " + args.keywords.replace(",", " ")
     if not os.path.isfile(args.cv):
@@ -324,9 +210,7 @@ def main():
 
     low = jd.lower()
 
-    # --- Domain / language misfit gate (title-driven) -------------------------
-    # The profile has NO mobile, audio/speech-ML, embedded/hardware or
-    # games/graphics experience; titles in those domains are out of profile.
+    # --- Domain / language misfit gate (title-driven; rules from the config) --
     title = (args.title or "").strip().lower()
     if not title:
         for line in jd.splitlines():
@@ -363,16 +247,17 @@ def main():
     print(f"  role family : {role_fam}  (scores: {', '.join(f'{k}={v}' for k,v in sorted(scores.items(), key=lambda x:-x[1])[:3])})")
     print(f"  CV archetype: {cv_fam}  ({os.path.basename(args.cv)})")
 
-    ok, details = meets(cv, MUST[role_fam])
+    # The CV must foreground the must-haves of the role's family; an unclassified
+    # role (several families tie) is held to the must-haves of the CV's family.
+    must_fam = role_fam if role_fam in MUST else (cv_fam or role_fam)
+    ok, details = meets(cv, MUST.get(must_fam, {}))
     for d in details:
         print(f"    {d}")
 
     errors = []
     if not ok:
-        errors.append(f"CV does not foreground the {role_fam} must-haves the role needs (profile/skills)")
-    allowed = set(ACCEPT[role_fam])
-    if LEAD_TITLE.search(low):
-        allowed.add("leadership")
+        errors.append(f"CV does not foreground the {must_fam} must-haves the role needs (profile/skills)")
+    allowed = allowed_families(role_fam, scores, title, low)
     if cv_fam and cv_fam not in allowed:
         errors.append(f"CV archetype '{cv_fam}' is not valid for a '{role_fam}' role - "
                       f"use one of the configured {sorted(allowed)} archetypes")

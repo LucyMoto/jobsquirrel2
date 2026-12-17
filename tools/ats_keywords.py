@@ -24,6 +24,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import i18n
 import stateio
 
 
@@ -79,6 +80,18 @@ TECH_TERMS = [
     "cloud infrastructure", "distributed systems", "data extraction",
     "structured extraction", "financial data", "fintech", "ERP", "accounting",
     "payments", "banking", "healthcare", "medtech", "public sector",
+    # data science / statistics / BI / analytics (and Italian equivalents)
+    "R", "SAS", "SPSS", "Stata", "statistics", "statistical modelling", "statistical modeling",
+    "regression", "classification", "clustering", "forecasting", "time series", "PCA",
+    "machine learning", "scikit-learn", "XGBoost", "pandas", "NumPy", "Plotly", "Streamlit",
+    "data visualisation", "data visualization", "dashboards", "reporting", "KPIs",
+    "Power BI", "Tableau", "Looker", "Excel", "PostgreSQL", "MySQL", "ETL", "data quality",
+    "data cleaning", "data pipelines", "geospatial", "network analysis", "stakeholder management",
+    "process improvement", "analisi dei dati", "apprendimento automatico", "modellazione statistica",
+    "visualizzazione dei dati", "reportistica", "automazione", "miglioramento dei processi",
+    # generative AI / workflow automation
+    "LLM", "LLMs", "generative AI", "GenAI", "RAG", "LangChain", "LangGraph", "MCP", "AI agents",
+    "multi-agent", "OpenAI", "workflow automation", "n8n", "Zapier", "Make.com",
 ]
 
 STOP = set("""a an the and or for with to of in on at as by is are be we you they
@@ -101,7 +114,8 @@ HTTPS API CPU GPU RAM SSD IO N/A TBD WFH I/O
 YOU LL WE OUR THE AND FOR ARE NOT NEW ALL GET SEE WHY HOW WHO ITS YES NOW THIS
 THAT HAVE WILL WITH YOUR FROM THEY WHAT WHEN WHERE
 SEK EUR USD GBP NOK DKK CHF CAD AUD
-BCG GOT BACK""".split())
+BCG GOT BACK
+RAL CCNL SRL SPA S.P.A. SRLS IVA CV PMI ASL INPS INAIL TFR""".split())
 
 
 def clean_jd(jd_text):
@@ -138,18 +152,30 @@ def docx_text(path):
     return " ".join(p.text for p in Document(path).paragraphs)
 
 
-def extract(jd_text):
-    jd_text = clean_jd(jd_text)
+def company_of(jd_text):
+    """The employer in a saved advert's header ("# Company — Role" or "Company: ..."), or ""."""
+    m = re.search(r"^#\s+(.+?)\s+—\s", jd_text or "", re.M) or re.search(r"^Company:\s*(.+)$", jd_text or "", re.M)
+    return m.group(1).strip() if m else ""
+
+
+def extract(jd_text, company=""):
+    """Keywords of an advert. The employer's own name is not a keyword."""
+    own = {w.lower() for w in re.findall(r"[\w.+#&-]+", company or company_of(jd_text))}
+    jd_text = i18n.strip_idioms(clean_jd(jd_text))
     low = jd_text.lower()
     found = []
     for term in TECH_TERMS:
-        if re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", low):
+        if len(term) == 1:      # "R": the capital letter on its own, never the R of "R&D"
+            hit = re.search(r"(?<![\w&])" + re.escape(term) + r"(?![\w&])", jd_text)
+        else:
+            hit = re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", low)
+        if hit:
             found.append(term)
     # Acronyms / all-caps terms (e.g. ERP, API, CRM) that recur in the ad.
     words = re.findall(r"\b[A-Z][A-Z0-9.+#/&-]*[A-Z0-9+#]\b", jd_text)
     freq = {}
     for w in words:
-        if w.upper() in ACRONYM_STOP or w.upper() in GENERIC:
+        if w.upper() in ACRONYM_STOP or w.upper() in GENERIC or w.lower() in own:
             continue
         freq[w] = freq.get(w, 0) + 1
     extras = [w for w, n in sorted(freq.items(), key=lambda x: -x[1]) if n >= 2]
@@ -166,6 +192,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jd", required=True, help="job description text file")
     ap.add_argument("--out", default="", help="write one keyword per line")
+    ap.add_argument("--company", default="", help="the employer (default: the saved advert's header)")
     ap.add_argument("--letter", default="")
     ap.add_argument("--cv", default="")
     ap.add_argument("--min-coverage", type=float, default=0.6)
@@ -174,13 +201,13 @@ def main():
 
     with open(args.jd, encoding="utf-8", errors="ignore") as fh:
         jd_text = fh.read()
-    keywords = extract(jd_text)
+    keywords = extract(jd_text, args.company)
 
     if args.out:
         out_dir = os.path.dirname(args.out)
         if out_dir:
             os.makedirs(out_dir, exist_ok=True)
-        with open(args.out, "w") as fh:
+        with open(args.out, "w", encoding="utf-8") as fh:
             fh.write("# ATS keywords extracted from " + os.path.basename(args.jd) + "\n")
             fh.write("\n".join(keywords) + "\n")
         print(f"wrote {len(keywords)} keywords to {args.out}")

@@ -3,8 +3,9 @@
 
 Reads application mail, classifies it (confirmation / interview / rejection /
 verification), and surfaces any verification links or codes for you to act on
-manually. It NEVER sends, modifies, deletes or marks mail: the only scope
-requested is gmail.readonly, so the token physically cannot do anything else.
+manually. It NEVER sends, modifies, deletes or marks mail. The token is shared with
+gmail_send.py and the calendar tools; with "readonly": true in config/google.json
+the only scope requested is gmail.readonly, so it cannot do anything else.
 
 Setup is documented in state/gmail-setup.md. Short version:
   - Google Cloud project -> enable Gmail API
@@ -32,21 +33,23 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import google_config as GC          # noqa: E402  (paths are configurable: config/google.json)
 import scam_check                    # noqa: E402
 import email_triage as ET            # noqa: E402
+import i18n                          # noqa: E402
 
 CONFIG_DIR, CREDENTIALS, TOKEN = GC.paths()
-SCOPES = ["https://www.googleapis.com/auth/gmail.readonly",
-          "https://www.googleapis.com/auth/gmail.send",
-          # keep calendar in the SAME token so a refresh here cannot drop it.
-          # calendar.events (read+write) supersedes the old calendar.readonly.
-          "https://www.googleapis.com/auth/calendar.events"]
+SCOPES = GC.scopes()
 DEFAULT_QUERY = os.environ.get(
     "GMAIL_QUERY",
     "newer_than:60d (from:ashbyhq.com OR from:teamtailor.com OR from:greenhouse.io OR "
     "from:lever.co OR from:myworkday.com OR from:successfactors.eu OR from:workable.com OR "
     "from:pinpoint.email OR from:join.com OR from:zerolime.se OR from:deel.com OR label:applications)")
 
-VERIFY_RE = re.compile(r"https?://[^\s\"'<>()]*(?:verif|confirm|activat|verify)[^\s\"'<>()]*", re.I)
+VERIFY_RE = re.compile(r"https?://[^\s\"'<>()]*(?:verif|confirm|activat|verify|conferm|attivazione)[^\s\"'<>()]*", re.I)
 CODE_INLINE_RE = re.compile(r"(?:code|kod)[^A-Za-z0-9]{0,15}([A-Z0-9]{6,8})\b", re.I)
+# Italian: "codice di verifica è 482913". The code must contain a digit, so that
+# "codice fiscale" and similar words are not read as codes.
+CODE_IT_RE = re.compile(
+    r"\bcodice(?:\s+(?:di\s+(?:verifica|sicurezza|conferma|accesso)|otp|monouso))?(?:\s+è)?"
+    r"[^A-Za-z0-9]{0,15}((?=[A-Z]*\d)[A-Z0-9]{6,8})\b", re.I)
 
 
 def _import_google():
@@ -93,7 +96,7 @@ def authenticate(force=False):
             flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS, SCOPES)
             creds = flow.run_local_server(port=0)
         os.makedirs(os.path.dirname(TOKEN), exist_ok=True)
-        with open(TOKEN, "w") as fh:
+        with open(TOKEN, "w", encoding="utf-8") as fh:
             fh.write(creds.to_json())
         os.chmod(TOKEN, 0o600)
         try:
@@ -136,6 +139,30 @@ NEG_INVITE_RE = re.compile(
     re.I)
 
 
+def _italian(subject, body):
+    """Which Italian signals a message carries: {signal: bool} (i18n.MAIL_IT).
+
+    Sentences that only say what may happen later are ignored, so "if your
+    profile matches we will arrange an interview" is not an invitation.
+    """
+    s, b = (re.sub(r"\s+", " ", t.lower().replace("\u2019", "'")) for t in (subject, body))
+    kept = " . ".join(x for x in re.split(r"(?<=[.!?;])\s+", b)
+                      if not re.search(i18n.MAIL_CONDITIONAL_IT, x))
+    M = i18n.MAIL_IT
+    out = {"cancelled": bool(re.search(M["cancelled"], s) and re.search(M["meeting"], s)),
+           "withdrawn": bool(re.search(M["cancelled"] + r"|purtroppo|spiacenti", kept)),
+           "refused_invite": bool(re.search(M["refused_invite"], kept))}
+    for kind in ("verification", "interview", "rejection", "confirmation"):
+        out[kind + "_subj"] = bool(re.search(M[kind]["subject"], s))
+        text = b if kind == "verification" else kept
+        out[kind] = bool(re.search(M[kind]["body"], text))
+    out["rejection"] |= out["refused_invite"]
+    out["interview"] &= not out["rejection"]
+    if re.search(r"\besito\b", s):          # the outcome of an interview is not an invitation
+        out["interview_subj"] = False
+    return out
+
+
 def classify(subject, body):
     """Classification with SUBJECT priority: an interview/confirmation/rejection
     signalled in the subject wins over generic wording in the body, so an ATS
@@ -144,14 +171,18 @@ def classify(subject, body):
     (e.g. a personal reply that actually invites you to a call)."""
     s = subject.lower()
     b = body.lower()
+    it = _italian(subject, body)
 
     if re.search(r"verif|confirm your email|confirmation code|security code|one-time", s) or \
-       "verify your email" in b or "verification code" in b:
+       "verify your email" in b or "verification code" in b or \
+       it["verification_subj"] or it["verification"]:
         return "VERIFICATION"
 
     # A cancelled meeting/interview is informational, not an invite: do not let
     # "Meeting cancelled: your first interview ..." register as an INTERVIEW.
     if re.search(r"cancel", s) and re.search(r"interview|meeting|call|chat|screening", s):
+        return "OTHER"
+    if it["cancelled"]:
         return "OTHER"
 
     i_subj = re.search(r"let'?s talk|interview|next steps?|intro(ductory)? call|first chat|invitation for|"
@@ -229,6 +260,15 @@ def classify(subject, body):
                           r"apply to the correct listing|sorry about the confusion|"
                           r"made an error on my end|managed by a different team|"
                           r"different team|unfortunately.{0,60}(?:not|no longer)", b)
+    # Italian signals join the English ones at the same priority.
+    i_subj = i_subj or it["interview_subj"]
+    withdrawn = withdrawn or it["withdrawn"]
+    conf_subj = conf_subj or it["confirmation_subj"]
+    rej_subj = rej_subj or it["rejection_subj"]
+    body_interview = body_interview or it["interview"]
+    body_rej = body_rej or it["rejection"]
+    strong_rej = strong_rej or it["rejection"]
+    body_conf = body_conf or it["confirmation"]
     if i_subj and not withdrawn:
         return "INTERVIEW"
     if i_subj and withdrawn:
@@ -263,7 +303,7 @@ def classify(subject, body):
 def extract(body):
     text = html.unescape(body)
     links = list(dict.fromkeys(VERIFY_RE.findall(text)))
-    codes = list(dict.fromkeys(CODE_INLINE_RE.findall(text)))
+    codes = list(dict.fromkeys(CODE_INLINE_RE.findall(text) + CODE_IT_RE.findall(text)))
     return links, codes
 
 

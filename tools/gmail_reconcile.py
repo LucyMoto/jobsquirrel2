@@ -32,6 +32,7 @@ from email.utils import parsedate_to_datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import register as R
 import gmail_readonly as G
+import i18n  # noqa: E402
 import scam_check
 import email_triage as ET
 
@@ -285,7 +286,7 @@ SENDER_ALIASES = _load_aliases()
 # company in the body; they are not application correspondence. Drop them before
 # matching so they cannot create fake "reply needed" rows or steal a role.
 BULK_SUBJECT = re.compile(r"jobalerts?|job alerts?|newsletter|weekly insights|digest|"
-                          r"unsubscribe|promotions?|%\s*off|up to \d+%", re.I)
+                          r"unsubscribe|promotions?|%\s*off|up to \d+%|" + i18n.BULK_SUBJECT_IT, re.I)
 BULK_SENDER = re.compile(r"jobalerts?|job alerts?|linkedin.*(alert|notification)|"
                          r"newsletter|marketing|digest", re.I)
 
@@ -490,12 +491,12 @@ def propose(current, category):
 def load_acks():
     if not os.path.exists(ACK_FILE):
         return []
-    with open(ACK_FILE) as f:
+    with open(ACK_FILE, encoding="utf-8") as f:
         return [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
 
 
 def add_ack(pattern):
-    with open(ACK_FILE, "a") as f:
+    with open(ACK_FILE, "a", encoding="utf-8") as f:
         f.write(pattern + "\n")
 
 
@@ -611,7 +612,7 @@ def _record_provenance(row, when, subject, sender):
     if letter:
         cmd += ["--letter", letter]
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=120).returncode == 0
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120).returncode == 0
     except Exception:
         return False
 

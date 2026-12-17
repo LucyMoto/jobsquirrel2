@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc 
 def _fake_run(env_root, cwd, queue=""):
     """A process whose command line looks like a queue runner."""
     env = dict(os.environ)
+    env.pop("JOBSQUIRREL_CONFIG_DIR", None)   # sandbox has its own config/
     env.pop("ROOT", None)
     if env_root:
         env["ROOT"] = str(env_root)

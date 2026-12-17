@@ -1,0 +1,64 @@
+{
+  "_comment": "Synthetic test candidate (no real person). Schema 2: facts + wording.",
+  "schema": 2,
+  "name": "Ada Example",
+  "headline": {"en": "Data Analyst  ·  Forecasting", "it": "Data Analyst  ·  Previsioni"},
+  "tagline": {"en": "SQL  ·  Python  ·  Reporting", "it": "SQL  ·  Python  ·  Reportistica"},
+  "profile": {"en": "Analyst who turns operational data into forecasts and reports.",
+              "it": "Analista che trasforma i dati operativi in previsioni e report."},
+  "facts": {
+    "experience": [
+      {"id": "acme", "employer": "Acme Analytics", "relationship": "freelance",
+       "title": {"en": "Freelance Data Analyst", "it": "Data Analyst freelance"},
+       "dates": "2025 - present", "location": {"en": "Rome, Italy", "it": "Roma, Italia"},
+       "responsibility": "Freelance consultancy; no team management.",
+       "achievements": ["acme-taxonomy", "acme-reports"]},
+      {"id": "shop", "employer": "Example Shop", "relationship": "employee",
+       "title": {"en": "Finance Officer", "it": "Responsabile amministrativa"},
+       "dates": "2015 - 2024", "location": {"en": "Rome, Italy", "it": "Roma, Italia"},
+       "responsibility": "Budget of about €2M; no line management.",
+       "achievements": ["shop-budget", "shop-growth"]}
+    ],
+    "achievements": [
+      {"id": "acme-taxonomy", "entry": "acme", "quantities": ["120", "15", "87.5%"], "evidence": "verified", "source": "test"},
+      {"id": "acme-reports", "entry": "acme", "quantities": ["40%"], "evidence": "estimated", "source": "test"},
+      {"id": "shop-budget", "entry": "shop", "quantities": ["€2M"], "evidence": "verified", "source": "test"},
+      {"id": "shop-growth", "entry": "shop", "quantities": ["€40K", "€200K", "+400%"], "evidence": "verified", "source": "test"},
+      {"id": "proj-demand-model", "entry": "proj-demand", "quantities": ["30,000"], "evidence": "verified", "source": "test"}
+    ],
+    "projects": [
+      {"id": "proj-demand", "name": {"en": "Demand forecasting model", "it": "Modello di previsione della domanda"},
+       "year": "2025", "achievements": ["proj-demand-model"]}
+    ],
+    "qualifications": [
+      {"id": "q-bsc", "kind": "degree", "name": {"en": "BSc Statistics", "it": "Laurea in Statistica"},
+       "institution": "Example University", "dates": "2011 - 2014", "grade": {"en": "First", "it": "110/110"}},
+      {"id": "q-course", "kind": "training", "name": {"en": "SQL Bootcamp", "it": "SQL Bootcamp"},
+       "institution": "Example Academy", "dates": "2024", "grade": {"en": "", "it": ""}}
+    ],
+    "languages": [
+      {"id": "lang-en", "language": {"en": "English", "it": "Inglese"}, "level": {"en": "fluent (C1)", "it": "fluente (C1)"}},
+      {"id": "lang-it", "language": {"en": "Italian", "it": "Italiano"}, "level": {"en": "native", "it": "madrelingua"}}
+    ],
+    "leadership": [],
+    "skills": [
+      {"name": "Python", "category": "Programming", "evidence": ["professional", "project"], "production": false, "sources": ["acme-reports"]},
+      {"name": "SQL", "category": "Programming", "evidence": ["project", "training"], "production": false, "sources": ["proj-demand", "q-course"]},
+      {"name": "forecasting", "it": "previsione", "category": "Analytics", "evidence": ["professional"], "production": false, "sources": ["shop-growth"]},
+      {"name": "machine learning", "category": "Analytics", "evidence": ["project"], "production": false, "sources": ["proj-demand"]},
+      {"name": "Excel", "category": "Analytics", "evidence": ["professional"], "production": false, "sources": ["shop-budget"]},
+      {"name": "Docker", "category": "Tools", "evidence": ["undocumented"], "production": false, "sources": ["old CV"]}
+    ],
+    "known_gaps": [{"name": "fluent German", "it": "tedesco fluente"}]
+  },
+  "wording": {
+    "acme-taxonomy": {"en": "Reduced a product taxonomy from 120 categories to 15 groups (87.5% reduction).",
+                      "it": "Riduzione di una tassonomia di prodotto da 120 categorie a 15 gruppi (riduzione dell'87,5%)."},
+    "acme-reports": {"en": "Automated weekly reports with Python, cutting preparation time by an estimated 40%.",
+                     "it": "Automazione dei report settimanali con Python, con una riduzione stimata del 40% dei tempi."},
+    "shop-budget": {"en": "Managed an annual budget of about €2M.", "it": "Gestione di un budget annuale di circa €2M."},
+    "shop-growth": {"en": "Grew cash reserves from €40K to €200K (+400%).", "it": "Crescita delle riserve da €40K a €200K (+400%)."},
+    "proj-demand-model": {"en": "Built a demand forecasting model on 30,000 orders with Python and SQL.",
+                          "it": "Sviluppo di un modello di previsione della domanda su 30.000 ordini con Python e SQL."}
+  }
+}

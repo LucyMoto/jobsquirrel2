@@ -15,7 +15,7 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CONFIG_DIR = os.path.join(ROOT, "config")
+CONFIG_DIR = os.environ.get("JOBSQUIRREL_CONFIG_DIR") or os.path.join(ROOT, "config")
 
 
 def _load():
@@ -70,6 +70,33 @@ def explain(text):
     return out
 
 
+def forbidden(text):
+    """(found, reason) for each 'forbidden' pattern present in text.
+
+    A forbidden entry is {"pattern": <regex>, "reason": <why>}: content that must
+    never appear in a generated document at all (e.g. another person's name, or
+    a technology the candidate has never used), with no replacement.
+    """
+    text = str(text or "")
+    out = []
+    for rule in RULES.get("forbidden", []) or []:
+        if isinstance(rule, str):
+            rule = {"pattern": rule}
+        pat = str(rule.get("pattern") or "")
+        if not pat:
+            continue
+        flags = re.I if rule.get("ignore_case", True) else 0
+        for m in re.finditer(pat, text, flags):
+            pair = (m.group(0), str(rule.get("reason") or "forbidden content"))
+            if pair not in out:
+                out.append(pair)
+    return out
+
+
 def violations(text):
-    """The forbidden variants still present in text."""
-    return [found for found, _ in explain(text)]
+    """The non-canonical and forbidden variants still present in text."""
+    out = []
+    for found in [f for f, _ in explain(text)] + [f for f, _ in forbidden(text)]:
+        if found not in out:
+            out.append(found)
+    return out

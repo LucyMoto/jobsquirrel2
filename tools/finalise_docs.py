@@ -25,7 +25,7 @@ import letter_need
 
 
 def run(cmd):
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = (r.stdout or "") + (r.stderr or "")
     print(out.rstrip())
     return r.returncode, out
@@ -34,7 +34,7 @@ def run(cmd):
 LIVE_STATUSES = ("SUBMITTED", "INTERVIEW", "IN_PROGRESS", "OFFER")
 
 
-def record_prepared(company, role, cv, letter, need_letter, repost=False):
+def record_prepared(company, role, cv, letter, need_letter, repost=False, key=""):
     """Record PREPARED for a review, returning (result, reason).
 
     A live application is normally not downgraded: the row still means the
@@ -57,6 +57,8 @@ def record_prepared(company, role, cv, letter, need_letter, repost=False):
            "--company", company, "--role", role,
            "--status", "PREPARED",
            "--notes", note]
+    if key:
+        cmd += ["--key", key]
     if repost:
         cmd.append("--repost")
     rc, out = run(cmd)
@@ -122,6 +124,17 @@ def main() -> int:
         if rc:
             print("FINALISE FAIL: cv_target did not pass the fill check", file=sys.stderr)
             return rc
+        # Every claim must be supported by the fact ids it cites, and the
+        # DOCX and PDF must both carry the whole pack, in order.
+        rc, _ = run([sys.executable, "tools/claims.py", "--pack", content])
+        if rc:
+            print("FINALISE FAIL: a claim is not supported by its cited facts (needs review)",
+                  file=sys.stderr)
+            return rc
+        rc, _ = run([sys.executable, "tools/check_readability.py", "--cv", cv, "--pack", content])
+        if rc:
+            print("FINALISE FAIL: the DOCX/PDF readability check did not pass", file=sys.stderr)
+            return rc
     if need_letter:
         rc, _ = run([sys.executable, "tools/render_letter.py", "--key", key,
                      "--json", letter_json])
@@ -140,7 +153,7 @@ def main() -> int:
 
     if args.record_prepared:
         result, why = record_prepared(args.company, args.role, cv, letter,
-                                      need_letter, args.repost)
+                                      need_letter, args.repost, key=args.key)
         if result == "skip":
             print(f"FINALISE: {why} already recorded; not downgrading to PREPARED")
             return 0

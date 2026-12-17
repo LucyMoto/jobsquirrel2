@@ -25,9 +25,13 @@ import re
 import select
 import subprocess
 import sys
-import termios
 import time
-import tty
+
+try:                      # POSIX terminal control; absent on Windows
+    import termios
+    import tty
+except ImportError:
+    termios = tty = None
 
 from rich import box
 from rich.console import Console, Group
@@ -35,6 +39,8 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
+
+import winproc
 
 ROOT = os.environ.get("ROOT") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 STATE = os.path.join(ROOT, "state")
@@ -48,7 +54,7 @@ CHROME = 9
 
 def read_pointer(name, default):
     try:
-        v = open(os.path.join(STATE, name)).read().strip()
+        v = open(os.path.join(STATE, name), encoding="utf-8").read().strip()
         if v:
             return v
     except OSError:
@@ -69,7 +75,7 @@ def active_paths(queue_arg):
 def load_tasks(qpath):
     tasks = []
     try:
-        with open(qpath) as f:
+        with open(qpath, encoding="utf-8") as f:
             for line in f:
                 line = line.rstrip("\n")
                 if not line or line.lstrip().startswith("#"):
@@ -84,7 +90,7 @@ def load_tasks(qpath):
 def done_set(dpath):
     s = set()
     try:
-        with open(dpath) as f:
+        with open(dpath, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if line:
@@ -312,6 +318,23 @@ def _queue_visible(pid: int) -> bool:
     return "bench" not in os.path.basename(os.path.realpath(q)).lower()
 
 
+# Windows: run_queue.sh records its pid and its one current task here.
+RUN_LOCK = os.path.join(STATE, "run.lock.d")
+
+
+def _windows_run_active() -> bool:
+    return winproc.pidfile_alive(os.path.join(RUN_LOCK, "pid"))
+
+
+def _windows_task() -> set:
+    try:
+        with open(os.path.join(RUN_LOCK, "task"), encoding="utf-8") as fh:
+            task = fh.read().strip()
+    except OSError:
+        return set()
+    return {task} if task and _windows_run_active() else set()
+
+
 def runner_active() -> bool:
     """True while a queue/human run for THIS repo is in progress.
 
@@ -324,6 +347,8 @@ def runner_active() -> bool:
     """
     root = os.path.realpath(ROOT)
     me = os.getpid()
+    if winproc.WINDOWS:
+        return _windows_run_active()
     if HAVE_PROC:
         for path in glob.glob("/proc/[0-9]*/cmdline"):
             try:
@@ -357,6 +382,8 @@ def live_tasks():
     tasks from dead runs (model errors, kills) leave logs behind, and those
     must read WAIT, not RUN.
     """
+    if winproc.WINDOWS:
+        return _windows_task()
     live = set()
     for pid, c in _processes():
         if ROOT not in c or not any(a in c for a in ("opencode", "claude", "agent_run.sh")):
@@ -393,14 +420,14 @@ def register_counts():
     if os.path.isfile(reg):
         try:
             r = subprocess.run([sys.executable, reg, "--stats"], cwd=ROOT,
-                               capture_output=True, text=True, timeout=10)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
             if r.returncode == 0:
                 text = r.stdout
         except (OSError, subprocess.SubprocessError):
             text = ""
     if not text:
         try:
-            text = open(os.path.join(STATE, "counts.md")).read()
+            text = open(os.path.join(STATE, "counts.md"), encoding="utf-8").read()
         except OSError:
             return ""
     parts = []
@@ -583,6 +610,15 @@ def main():
     if args.once or not sys.stdout.isatty():
         view.all_rows = True
         CONSOLE.print(build(args.queue, view))
+        return
+    if termios is None:   # Windows: live view without keyboard navigation
+        try:
+            with Live(build(args.queue, view), console=CONSOLE, screen=True, refresh_per_second=6) as live:
+                while True:
+                    time.sleep(args.interval)
+                    live.update(build(args.queue, view))
+        except KeyboardInterrupt:
+            pass
         return
 
     fd = sys.stdin.fileno()

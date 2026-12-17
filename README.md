@@ -83,6 +83,21 @@ hosted model or a local one. See [Agent setup](docs/AGENT-SETUP.md).
 > **Not push-button autonomy.** The agent does the mechanical work. You own the
 > rules, the approvals and the judgement calls. Review the first applications.
 
+## In this build
+
+This fork adds, on top of the original pipeline:
+
+- **English and Italian** CVs and letters, following the advert's language.
+- **Candidate rules as configuration** (`config/matching.json`): role families, synonyms,
+  eligibility, CV page limits, and whether a PDF is delivered.
+- **A structured CV record** (`config/cv.json`, schema 2): facts and their wording, with
+  fact-level claim checks and a DOCX/PDF readability check.
+- **A fit report** for every role (technical, professional, eligibility), with no weighted score.
+- **Employer-focused letters** ([guide](docs/COVER-LETTER.md)) and **Windows support** (Git Bash).
+
+Details: [Configuration and checks](docs/CONFIGURATION.md). An unconfigured install keeps
+the original rules.
+
 ## Built to be trusted
 
 - **No invented claims.** Every generated line is grounded in your CV, your
@@ -114,6 +129,8 @@ ISC license. See [how Cascade is integrated](docs/CASCADE.md),
 - [Agent setup](docs/AGENT-SETUP.md)
 - [Using it](docs/USING-IT.md)
 - [Run modes](docs/RUN-MODES.md)
+- [Configuration and checks](docs/CONFIGURATION.md)
+- [Cover letters](docs/COVER-LETTER.md)
 - [Knowledge graph](docs/KNOWLEDGE-GRAPH.md)
 - [Scam detector](docs/SCAMS.md)
 - [Adaptive harness](docs/ADAPTIVE-HARNESS.md)

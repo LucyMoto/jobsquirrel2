@@ -7,9 +7,10 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import canonical as C  # noqa: E402
 
-PRIVATE_RULES = os.path.exists(os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "config", "canonical-facts.json"))
+# The original owner's private rules (in the active config directory, which the
+# test session points at the public examples; see conftest.py).
+PRIVATE_RULES = os.path.exists(os.path.join(C.CONFIG_DIR, "canonical-facts.json")) and \
+    "Natural History Museum" in open(os.path.join(C.CONFIG_DIR, "canonical-facts.json"), encoding="utf-8").read()
 
 
 def test_normalize_and_violations(monkeypatch):

@@ -7,6 +7,8 @@ exists AND that the normal reader still sees the content.
 import gzip
 import json
 import os
+
+import pytest
 import sys
 import time
 
@@ -169,7 +171,10 @@ def test_alias_symlink_survives_its_target_being_packed(tmp_path, monkeypatch):
     with gzip.open(str(jd) + ".gz", "wt", encoding="utf-8") as fh:
         fh.write("job ad " * 80)
     jd.unlink()
-    os.symlink("li_123.md", tmp_path / "job-descriptions" / "acme-role.md")
+    try:
+        os.symlink("li_123.md", tmp_path / "job-descriptions" / "acme-role.md")
+    except OSError:   # Windows without symlink privilege: the tools never create aliases there
+        pytest.skip("file symlinks are not permitted for this user")
 
     monkeypatch.setattr(jd_guard, "JD_DIR", tmp_path / "job-descriptions")
     monkeypatch.setattr(register, "JD_DIR", str(tmp_path / "job-descriptions"))

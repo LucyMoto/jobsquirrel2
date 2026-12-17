@@ -1,0 +1,554 @@
+{
+  "_comment": "Matching and document rules. This example holds the ORIGINAL repository defaults and is used only by an unconfigured install (no real candidate in config/profile.md). A configured candidate must have config/matching.json (validated by tools/init_config.py --check). Families/terms are matched as substrings in 'substring' mode (original behaviour) or as whole words in 'word' mode.",
+  "schema": 1,
+  "alignment": {
+    "match": "substring",
+    "tie_policy": "first",
+    "families": {
+      "systems_backend": [
+        "rust",
+        "c++",
+        "golang",
+        " go ",
+        "go,",
+        "java",
+        "grpc",
+        "protobuf",
+        "arrow",
+        "distributed",
+        "embedded",
+        "robotics",
+        "firmware",
+        "networking",
+        "routing",
+        "linux",
+        "kafka",
+        "streaming",
+        "rest",
+        "graphql",
+        "low-latency",
+        "low latency",
+        "real-time",
+        "real time",
+        "backend",
+        "scylla",
+        "cassandra",
+        "postgres",
+        "database",
+        "protocol"
+      ],
+      "ai_ml": [
+        "llm",
+        "rag",
+        "agentic",
+        "agent",
+        "mcp",
+        "embedding",
+        "vector",
+        "fine-tun",
+        "pytorch",
+        "tensorflow",
+        "nlp",
+        "prompt",
+        "guardrail",
+        "generative",
+        "machine learning",
+        "ml engineer",
+        "evals",
+        "evaluation"
+      ],
+      "data_science": [
+        "data scien",
+        "forecast",
+        "statistic",
+        "optimis",
+        "optimiz",
+        "monte carlo",
+        "experiment",
+        "a/b",
+        "pandas",
+        "numpy",
+        "scikit",
+        "time series"
+      ],
+      "platform_devops": [
+        "kubernetes",
+        "terraform",
+        " docker",
+        "ci/cd",
+        "observability",
+        "prometheus",
+        "grafana",
+        "sre",
+        "aws",
+        "gcp",
+        "azure",
+        "cloud",
+        "platform engineer",
+        "infrastructure"
+      ],
+      "security": [
+        "security engineer",
+        "iam",
+        "zero trust",
+        "incident response",
+        "soc",
+        "penetration",
+        "threat",
+        "vulnerability",
+        "saml",
+        "oauth",
+        "secops"
+      ],
+      "leadership": [
+        "engineering manager",
+        "head of engineering",
+        "director of engineering",
+        "vp of engineering",
+        "people management",
+        "line manager",
+        "manage a team",
+        "lead a team",
+        "managing engineers",
+        "head of data"
+      ],
+      "consulting": [
+        "consultant",
+        "consulting",
+        "konsult",
+        "management consultant",
+        "it consultant",
+        "technology consultant",
+        "advisory"
+      ]
+    },
+    "must": {
+      "systems_backend": {
+        "languages(≥2)": [
+          "rust",
+          "c++",
+          "golang",
+          " go,",
+          "java",
+          "c#"
+        ],
+        "systems": [
+          "linux",
+          "networking",
+          "distributed",
+          "kafka",
+          "docker",
+          "kubernetes",
+          "database",
+          "postgres",
+          "scylla",
+          "cassandra",
+          "rest",
+          "grpc"
+        ]
+      },
+      "ai_ml": {
+        "ai-core(≥2)": [
+          "llm",
+          "rag",
+          "agent",
+          "machine learning",
+          "pytorch",
+          "tensorflow",
+          "nlp"
+        ]
+      },
+      "data_science": {
+        "ds-core(≥2)": [
+          "data scien",
+          "machine learning",
+          "forecast",
+          "pytorch",
+          "tensorflow",
+          "scikit",
+          "statistic",
+          "python"
+        ]
+      },
+      "platform_devops": {
+        "platform(≥2)": [
+          "kubernetes",
+          "docker",
+          "terraform",
+          "cloud",
+          "aws",
+          "gcp",
+          "azure",
+          "ci/cd",
+          "observability",
+          "prometheus"
+        ]
+      },
+      "security": {
+        "security(≥2)": [
+          "security",
+          "iam",
+          "zero trust",
+          "incident",
+          "soc",
+          "threat",
+          "vulnerability",
+          "saml",
+          "oauth"
+        ]
+      },
+      "leadership": {
+        "leadership(≥1)": [
+          "engineering manager",
+          "head of",
+          "director",
+          "vp ",
+          "led teams",
+          "managed managers",
+          "people management",
+          "lead a team",
+          "mentor"
+        ]
+      },
+      "consulting": {}
+    },
+    "accept": {
+      "systems_backend": [
+        "systems_backend"
+      ],
+      "ai_ml": [
+        "ai_ml",
+        "platform_devops"
+      ],
+      "platform_devops": [
+        "platform_devops",
+        "systems_backend"
+      ],
+      "data_science": [
+        "data_science"
+      ],
+      "security": [
+        "security"
+      ],
+      "leadership": [
+        "ai_ml",
+        "leadership"
+      ],
+      "consulting": [
+        "ai_ml",
+        "consulting",
+        "data_science",
+        "leadership",
+        "platform_devops",
+        "security",
+        "systems_backend"
+      ]
+    },
+    "misfit_title": {
+      "mobile (Android/iOS)": [
+        "\\bandroid\\b",
+        "\\bios\\b",
+        "\\bkotlin\\b",
+        "\\bswift\\b",
+        "\\bswiftui\\b",
+        "\\bjetpack\\b",
+        "\\breact native\\b",
+        "\\bflutter\\b",
+        "\\bmobile (?:engineer|developer|app|platform)\\b"
+      ],
+      "audio / speech ML": [
+        "\\baudio\\b",
+        "\\bspeech\\b",
+        "\\bvoice\\b",
+        "\\bacoustic\\b",
+        "\\basr\\b",
+        "\\btts\\b",
+        "\\btext[- ]to[- ]speech\\b",
+        "\\bspeech[- ]to[- ]text\\b",
+        "\\bsignal processing\\b"
+      ],
+      "embedded / hardware / firmware": [
+        "\\bembedded\\b",
+        "\\bfirmware\\b",
+        "\\brtos\\b",
+        "\\bmicrocontroller\\b",
+        "\\bfpga\\b",
+        "\\bpcb\\b",
+        "\\bhardware\\b",
+        "\\brobotics\\b",
+        "\\bdriver development\\b"
+      ],
+      "games / graphics": [
+        "\\bgame (?:engine|developer|programmer|engineer)\\b",
+        "\\bgraphics (?:engineer|programmer)\\b",
+        "\\brendering engineer\\b",
+        "\\bshader\\b",
+        "\\bunity\\b",
+        "\\bunreal\\b"
+      ]
+    },
+    "misfit_lang_title": [
+      [
+        "c\\+\\+|\\bcpp\\b",
+        "C++"
+      ],
+      [
+        "\\bgolang\\b|\\(\\s*go\\s*\\)|\\bgo\\s+(?:developer|engineer|backend|programmer)\\b",
+        "Go"
+      ],
+      [
+        "\\bkotlin\\b",
+        "Kotlin"
+      ],
+      [
+        "\\bswift\\b",
+        "Swift"
+      ],
+      [
+        "\\.net\\b",
+        ".NET"
+      ],
+      [
+        "\\bscala\\b",
+        "Scala"
+      ],
+      [
+        "\\bruby\\b|\\brails\\b",
+        "Ruby"
+      ],
+      [
+        "\\bphp\\b",
+        "PHP"
+      ],
+      [
+        "\\belixir\\b",
+        "Elixir"
+      ],
+      [
+        "\\berlang\\b",
+        "Erlang"
+      ],
+      [
+        "\\bclojure\\b",
+        "Clojure"
+      ],
+      [
+        "\\bhaskell\\b",
+        "Haskell"
+      ],
+      [
+        "\\bobjective-c\\b",
+        "Objective-C"
+      ],
+      [
+        "\\bperl\\b",
+        "Perl"
+      ],
+      [
+        "\\bdart\\b|\\bflutter\\b",
+        "Dart/Flutter"
+      ]
+    ],
+    "unsupported_tokens": {
+      "Go": [
+        "golang",
+        "go"
+      ],
+      "C++": [
+        "c++",
+        "cpp"
+      ],
+      ".NET": [
+        ".net"
+      ],
+      "Kotlin": [
+        "kotlin"
+      ],
+      "Swift": [
+        "swift"
+      ],
+      "Scala": [
+        "scala"
+      ],
+      "Ruby": [
+        "ruby",
+        "ruby on rails"
+      ],
+      "PHP": [
+        "php"
+      ],
+      "Elixir": [
+        "elixir"
+      ],
+      "Erlang": [
+        "erlang"
+      ],
+      "Clojure": [
+        "clojure"
+      ],
+      "Haskell": [
+        "haskell"
+      ],
+      "Objective-C": [
+        "objective-c"
+      ],
+      "Perl": [
+        "perl"
+      ],
+      "Dart/Flutter": [
+        "dart",
+        "flutter"
+      ]
+    },
+    "unsupported_unambiguous": [
+      "golang",
+      "c++",
+      "cpp",
+      ".net",
+      "kotlin",
+      "swift",
+      "scala",
+      "ruby",
+      "php",
+      "elixir",
+      "erlang",
+      "clojure",
+      "haskell",
+      "objective-c",
+      "perl",
+      "dart",
+      "flutter"
+    ],
+    "strong_domain_phrases": {
+      "mobile (Android/iOS)": [
+        "android sdk",
+        "jetpack compose",
+        "ios app",
+        "\\bxcode\\b",
+        "play store",
+        "app store",
+        "kotlin multiplatform",
+        "mobile app development"
+      ],
+      "audio / speech ML": [
+        "speech recognition",
+        "text[- ]to[- ]speech",
+        "speech[- ]to[- ]text",
+        "\\basr\\b",
+        "\\btts\\b",
+        "acoustic model",
+        "generative audio",
+        "audio ml",
+        "voice agent",
+        "music generation",
+        "speech synthesis"
+      ]
+    },
+    "lead_title": "\\b(cto|cio|ciso|chief|head of|director|vp|vice president|engineering manager|manager|team lead|tech lead|technical lead|co-founder|founder|leader|lead)\\b",
+    "lead_title_scope": "jd",
+    "framing_exclude": [
+      "tools & technologies",
+      "scikit-learn"
+    ]
+  },
+  "seniority": {
+    "order": "most_senior_first",
+    "ranks": [
+      [
+        6,
+        [
+          "chief",
+          "cto",
+          "cio",
+          "ciso",
+          "cdo",
+          "cpo",
+          "svp",
+          "vice president",
+          "vp"
+        ]
+      ],
+      [
+        5,
+        [
+          "director",
+          "head of"
+        ]
+      ],
+      [
+        4,
+        [
+          "principal",
+          "staff"
+        ]
+      ],
+      [
+        3,
+        [
+          "lead",
+          "manager"
+        ]
+      ],
+      [
+        2,
+        [
+          "senior",
+          "sr "
+        ]
+      ]
+    ]
+  },
+  "cv": {
+    "min_pages": 2,
+    "max_pages": 2,
+    "min_fill": 0.7,
+    "light_last_page": "fail",
+    "body_pt": 8.5,
+    "min_body_pt": 8.5,
+    "deliver_pdf": true,
+    "advisory": {
+      "bullets": 30,
+      "profile_words": 140,
+      "selected_work": 4,
+      "skills": 6
+    },
+    "profile_detail_terms": [
+      "websocket",
+      "scylladb",
+      "talend",
+      "apigee",
+      "spring cloud data flow",
+      "camel",
+      "coap",
+      "mqtt",
+      "xmpp",
+      "kafka",
+      "postgres",
+      "kubernetes",
+      "terraform",
+      "keycloak",
+      "svelte",
+      "prometheus",
+      "zeromq",
+      "0mq",
+      "mule",
+      "hibernate",
+      "graphql",
+      "sqlite",
+      "monte carlo",
+      "lp/mip",
+      "rest api",
+      "ci/cd",
+      "spring boot",
+      "mcp",
+      "rag"
+    ]
+  },
+  "engagements": [
+    "fulltime",
+    "contract"
+  ],
+  "eligibility": null,
+  "api_budget_usd": null,
+  "prices_usd_per_mtok": {}
+}

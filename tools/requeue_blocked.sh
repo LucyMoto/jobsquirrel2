@@ -11,6 +11,7 @@
 #   bash tools/requeue_blocked.sh --status CLOSED # re-queue another status
 set -u
 ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 STATUS="BLOCKED"
 while [ $# -gt 0 ]; do
   case "$1" in

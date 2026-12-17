@@ -8,8 +8,11 @@ Paths are configurable in `config/google.json`:
       "credentials": "credentials.json",      # absolute, or relative to config_dir
       "token": "token.json",                  # absolute, or relative to config_dir
       "client_id": "",                        # legacy (now in the secrets store)
-      "client_secret": ""
+      "client_secret": "",
+      "readonly": false                       # true = ask for gmail.readonly only
     }
+
+With "readonly": true no mail can be sent and no calendar event read or written.
 
 The client id/secret and the serialized credentials/token files are kept in the
 central secrets store (tools/secrets_store.py). The two JSON files remain as
@@ -42,7 +45,13 @@ DEFAULTS = {
     "token": "token.json",
     "client_id": "",
     "client_secret": "",
+    "readonly": False,
 }
+SCOPES = ["https://www.googleapis.com/auth/gmail.readonly",
+          "https://www.googleapis.com/auth/gmail.send",
+          # calendar in the SAME token, so a refresh cannot drop it; calendar.events
+          # (read+write) supersedes the old calendar.readonly.
+          "https://www.googleapis.com/auth/calendar.events"]
 KEYS = ("config_dir", "credentials", "token")
 
 
@@ -58,6 +67,11 @@ def _read_config() -> dict:
     except (OSError, ValueError) as exc:
         print(f"warning: ignoring {CONFIG}: {exc}", file=sys.stderr)
     return cfg
+
+
+def scopes() -> list[str]:
+    """The Google permissions to request (read mail only when "readonly" is true)."""
+    return SCOPES[:1] if _read_config()["readonly"] is True else list(SCOPES)
 
 
 def _stored_client(sec: dict) -> tuple[str, str]:

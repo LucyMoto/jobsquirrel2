@@ -11,6 +11,9 @@ import sys
 
 import pytest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _links import link_dir  # noqa: E402
+
 docx = pytest.importorskip("docx")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,7 +34,7 @@ def _sandbox(tmp_path):
     root = tmp_path / "root"
     for d in ("config", "state", "documents"):
         (root / d).mkdir(parents=True)
-    os.symlink(os.path.join(ROOT, "tools"), root / "tools")
+    link_dir(os.path.join(ROOT, "tools"), root / "tools")
     (root / "config" / "profile.md").write_text(PROFILE)
     (root / "config" / "cv.json").write_text(CV_JSON)
     (root / "state" / "job-descriptions").mkdir()
@@ -54,6 +57,7 @@ def _cv(path, name="JANE DOE", extra=()):
 
 def _env(root):
     env = dict(os.environ)
+    env.pop("JOBSQUIRREL_CONFIG_DIR", None)   # sandbox has its own config/
     env.pop("VIRTUAL_ENV", None)
     for k in ("GATES_DIR", "SUBMISSIONS_CSV", "SUBMISSIONS_DIR", "APPLICATIONS_CSV", "APPLICATIONS_MD"):
         env.pop(k, None)
@@ -130,6 +134,7 @@ def _light_run(tmp_path, root, cv):
                           env=env, capture_output=True, text=True, timeout=60)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX-only: drives run_queue.sh (flock/setsid)")
 def test_light_run_gates_the_fixed_cv_and_records_without_force(tmp_path):
     root = _sandbox(tmp_path)
     cv = _cv(root / "documents" / "fixed.docx")
@@ -142,6 +147,7 @@ def test_light_run_gates_the_fixed_cv_and_records_without_force(tmp_path):
     assert [(x["company"], x["status"]) for x in rows] == [("Acme", "SUBMITTED")]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX-only: drives run_queue.sh (flock/setsid)")
 def test_light_run_stops_before_anything_when_the_fixed_cv_fails(tmp_path):
     root = _sandbox(tmp_path)
     cv = _cv(root / "documents" / "fixed.docx", name="YOUR NAME")

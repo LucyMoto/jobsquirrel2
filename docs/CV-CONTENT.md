@@ -1,4 +1,4 @@
-# Writing the CV: two full pages, no padding
+# Writing the CV: full pages, no padding
 
 <div align="center"><sub><a href="../README.md">Jobsquirrel</a> · <a href="README.md">Docs</a></sub></div>
 
@@ -6,24 +6,33 @@
 The generated CV has one job: give a recruiter enough true, specific material to
 shortlist you in the ten seconds they spend on the first screen. A two-page CV
 that stops halfway down page two reads as thin even when the facts underneath
-are strong. This document is the content contract; `cv_target.py` prints the
+are strong (unless the configuration accepts a one- or two-page CV; see below). This document is the content contract; `cv_target.py` prints the
 numbers and `check_documents.py` refuses a PDF that fails them.
 
 ## The shape
 
-| Thing | Target |
+The page rules and any content targets are configuration, not constants: they
+live in `config/matching.json` (`cv.min_pages`, `cv.max_pages`, `cv.min_fill`,
+`cv.light_last_page`, `cv.body_pt`, `cv.advisory`) and every gate reads the same
+values (`cv_fill.limits()`). The table below is the original repository's
+default, kept in `config/matching.example.json`; it applies only to an
+unconfigured install. A configured candidate may instead accept a well-populated
+one- or two-page CV, where a lightly filled last page is reported but never
+fails, and more than the maximum pages always fails.
+
+| Thing | Example default |
 |---|---|
 | Pages | exactly 2, both full |
 | Last page fill | at least 70% (aim for 85-95%) |
-| Experience bullets | 32-38 in total |
+| Experience bullets | 32-38 in total (advisory) |
 | Bullets per role | 6-8 for the two most recent/relevant, 4-6 for the middle, 2-3 for the earliest |
-| Profile | 150-180 words |
-| Selected work | 5-6 items |
-| Skill lines | 7-9 categories |
+| Profile | 150-180 words (advisory) |
+| Selected work | 5-6 items (advisory) |
+| Skill lines | 7-9 categories (advisory) |
 
 `cv_target.py` prints `CONTENT` (roles, bullets, words, profile length) and
-`FILL` (page count and how far down each page the text reaches). If either is
-short, add evidenced detail; never pad.
+`FILL` (page count and how far down each page the text reaches). Relevance and
+readability come before volume: never pad a CV to reach a count.
 
 ## The fast, still-grounded path
 
@@ -40,7 +49,10 @@ there is no reason to regenerate them.
 **A cover letter is the exception, not the rule.** `prepare_role.py` reads the
 advert and writes `state/letters/<key>.need` (`required:` or `optional:`, with
 the sentence it based that on). Most adverts do not ask for one. Only when the
-need says `required` write the letter prose to `state/letters/<key>.json`.
+need says `required` write the letter prose to `state/letters/<key>.json`,
+following `config/cover-letter.md` if it exists, else `docs/COVER-LETTER.md` (value proposition first, the employer's needs
+matched to evidence, 250-350 words; `fit` may hold several paragraphs separated
+by a blank line, and an optional `close` replaces the standard closing line).
 `finalise_docs.py` renders the CV with the fill check, renders the letter only if
 required, gates the exact files (CV only, or CV + letter) with `--record` and
 (in REVIEW) records PREPARED only on PASS. If an application form turns out to
@@ -157,11 +169,11 @@ A page that ends at 95-100% looks cramped and risks spilling to a third page
 after a small edit. 85-95% is the sweet spot: full, with room to breathe. Below
 70%, the white space at the bottom is the first thing a reader notices.
 
-## No repeated phrases
+## Repeated phrases
 
-A cover letter must not repeat a phrase of four or more words, and must not
-repeat the same logistics (notice period, relocation, availability). The
-pre-submit gate fails on it. `render_letter.py` now checks the `opening` and
-`fit` prose before rendering and refuses with the exact repeated phrase, so
-the agent rewrites the sentence instead of producing a document the gate will
-reject.
+A cover letter must not repeat the same logistics (notice period, relocation,
+availability): the pre-submit gate fails on it, and `render_letter.py` refuses
+before rendering with the exact phrase. Other repeated phrases are warnings for
+the writer to review: cut a repeated argument even when it is paraphrased, but
+keep exact names, titles and technical terms where repeating them protects
+accuracy.

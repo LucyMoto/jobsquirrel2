@@ -19,6 +19,7 @@
 #   bash tools/human_assist.sh --manual        # open each role in your real browser
 set -u
 ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+. "$ROOT/tools/pyenv.sh"   # project venv (Scripts/ or bin/), PY, python3 on Windows
 cd "$ROOT" || exit 1   # the prompts and the agent use repo-relative paths
 
 # Use the project venv (tools/install.sh) when there is one and none is active,
@@ -29,8 +30,8 @@ fi
 # macOS has no flock/setsid/timeout, so tools/compat provides portable stand-ins.
 # They go LAST on PATH: the real commands win wherever they exist. The agent is
 # told the full path to the stand-in, because its shell may rebuild PATH.
-TIMEOUT_CMD=timeout
-command -v timeout >/dev/null 2>&1 || TIMEOUT_CMD="$ROOT/tools/compat/timeout"
+TIMEOUT_CMD=timeout   # pyenv.sh may already have put the stand-in on PATH
+case "$(command -v timeout 2>/dev/null)" in ""|*/tools/compat/timeout) TIMEOUT_CMD="$ROOT/tools/compat/timeout" ;; esac
 PATH="$PATH:$ROOT/tools/compat"; export PATH
 # The user's own browser: `open` on macOS, xdg-open elsewhere.
 OPEN_CMD=xdg-open
@@ -114,7 +115,7 @@ if ! curl -s -m 3 "$HUMAN_SERVER/health" >/dev/null 2>&1; then
   # camoufox may live outside the project venv, so start the server with an
   # interpreter that can actually import it.
   HUMAN_PY=""
-  for _p in python3 /usr/bin/python3 "$ROOT/.venv/bin/python3"; do
+  for _p in "$PY" python3 /usr/bin/python3; do
     command -v "$_p" >/dev/null 2>&1 || continue
     "$_p" -c 'import camoufox' >/dev/null 2>&1 && { HUMAN_PY="$_p"; break; }
   done

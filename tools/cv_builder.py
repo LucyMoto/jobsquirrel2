@@ -8,12 +8,13 @@ import json
 import os
 import canonical
 import re
+import unicodedata
 
 OUT = os.environ.get("CV_OUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "documents", "applications"))
 os.makedirs(OUT, exist_ok=True)
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CONFIG_DIR = os.path.join(_REPO, "config")
+CONFIG_DIR = os.environ.get("JOBSQUIRREL_CONFIG_DIR") or os.path.join(_REPO, "config")
 HEADSHOT = os.environ.get("CV_HEADSHOT", os.path.join(_REPO, "documents", "assets", "headshot.png"))
 
 
@@ -67,7 +68,10 @@ def _read_profile():
 
 
 _ANSWERS = _read_profile()
-_CV = _read_json("cv.json") or {}
+# cv.json through cvdata: a schema-2 file (facts + wording) is flattened into the
+# legacy shape below, in $CV_LANG (en by default).
+import cvdata  # noqa: E402
+_CV = cvdata.legacy(_read_json("cv.json") or {}, os.environ.get("CV_LANG", "en"))
 
 
 def _identity(env_key, answer_key, default=""):
@@ -89,16 +93,24 @@ LINKS_LINE = os.environ.get("CV_LINKS") or "  |  ".join(x for x in ([_WEBSITE, _
 MOTIVATION_CONTACT = "  |  ".join(x for x in (_PHONE, _EMAIL, _LINKEDIN) if x)
 
 
+def _safe_prefix(text):
+    """Spaces become '_', accents are folded, and only A-Za-z0-9_- is kept, so the
+    prefix is a safe file name. tools/cv_prefix.sh applies the same rule."""
+    folded = unicodedata.normalize("NFKD", text.strip().replace(" ", "_")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9_-]", "", folded)
+
+
 def _filename_prefix():
-    """Filename prefix: 'First_Last' from the profile full name, or $CV_PREFIX, or 'CV'."""
-    override = os.environ.get("CV_PREFIX")
+    """Filename prefix: $CV_PREFIX, the profile's 'file name prefix' (e.g. SURNAME_First),
+    'First_Last' from the profile full name, or 'CV'."""
+    override = os.environ.get("CV_PREFIX") or _ANSWERS.get("file name prefix", "")
     if override:
-        return override
+        return _safe_prefix(override) or "CV"
     parts = _ANSWERS.get("full name", "").split()
     if len(parts) >= 2:
-        return parts[0] + "_" + parts[-1]
+        return _safe_prefix(parts[0] + "_" + parts[-1]) or "CV"
     if parts:
-        return parts[0]
+        return _safe_prefix(parts[0]) or "CV"
     return "CV"
 
 
@@ -126,7 +138,8 @@ PROJECTS = list(_CV.get("projects", []) or [])
 EDUCATION = list(_CV.get("education", []) or [])
 
 def _is_contract(role):
-    return str(role.get("engagement", "fulltime")).lower() in ("contract", "contracting", "consulting", "consultant")
+    return str(role.get("engagement", "fulltime")).lower() in (
+        "contract", "contracting", "consulting", "consultant", "freelance", "freelancer")
 
 
 def _rate(role):
@@ -162,43 +175,72 @@ def availability_text(role):
     return "  |  ".join(parts)
 
 
+def closing_note(role):
+    """The candidate's own closing note for an employer in Italy (profile.md
+    'letter closing note (it|en)'), in the letter's language; '' otherwise."""
+    import i18n
+    if not role.get("employer_in_italy"):
+        return ""
+    return _ANSWERS.get(f"letter closing note ({i18n.norm(role.get('lang'))})", "")
+
+
 def practical_text(role):
-    """The 'practical details' paragraph. A day rate only belongs in a contract application."""
+    """The 'practical details' paragraph, in the letter's language. A day rate
+    only belongs in a contract or freelance application. Availability is left
+    out when the closing note already states it."""
+    import i18n
+    lang = i18n.norm(role.get("lang"))
+    L = i18n.LETTER[lang]
     earliest = _ANSWERS.get("earliest start", "")
     notice = _ANSWERS.get("notice period", "")
     location = _ANSWERS.get("location (city, country)", "")
     right_to_work = _ANSWERS.get("right to work", "")
-    parts = ["On the practical details:"]
-    available = ("I am available " + earliest) if earliest else "I am"
-    parts.append((available + _notice_clause(notice)).strip() + ".")
+    if lang == "it":
+        earliest = i18n.ANSWERS_IT.get(earliest.strip().lower(), earliest)
+        # The Italian wording comes from the profile when given; otherwise the
+        # English answer is used as written (never a guessed translation).
+        right_to_work = _ANSWERS.get("citizenship / permits (it)", "") or right_to_work
+    parts = [L["practical"]]
+    available = L["available"].format(when=earliest) if earliest else L["available_bare"]
+    if not notice:
+        clause = ""
+    elif notice.strip().lower() in ("none", "n/a", "na", "0"):
+        clause = L["no_notice"]
+    else:
+        clause = L["notice"].format(n=notice)
+    if not closing_note(role):
+        parts.append((available + clause).strip() + ".")
     if _is_contract(role):
         rate = _rate(role)
         if rate:
-            parts.append("My rate is " + rate + ".")
+            parts.append(L["rate"].format(r=rate))
         holidays = _ANSWERS.get("planned holidays", "")
-        if holidays:
-            parts.append("Planned holidays: " + holidays + ".")
+        if holidays and holidays.strip().lower() not in ("none", "nessuna"):
+            parts.append(L["holidays"].format(h=holidays))
     if location:
-        parts.append("I am based in " + location + ".")
+        parts.append(L["based"].format(loc=location if lang == "en" else i18n.place_it(location)))
     if right_to_work:
-        parts.append("Work authorisation: " + right_to_work + ".")
-    parts.append("My CV is attached separately with the full picture.")
+        parts.append(L["work_auth"].format(w=right_to_work))
+    parts.append(L["attached"])
+    if lang == "it":
+        parts[1] = parts[1][:1].lower() + parts[1][1:]      # the text follows a colon
     return " ".join(parts)
 
 
-def _letter_date():
+def _letter_date(lang="en"):
     override = os.environ.get("CV_DATE")
     if override:
         return override
+    import i18n
     location = _ANSWERS.get("location (city, country)", "")
     city = location.split(",")[0].strip() if location else ""
-    when = date.today().strftime("%-d %B %Y")
+    if lang == "it":
+        city = i18n.place_it(city)
+    when = i18n.letter_date(date.today(), lang)   # no "%-d": it raises ValueError on Windows
     return (city + ", " + when) if city else when
 
 
 LETTER_DATE = _letter_date()
-
-
 # ---------------- doc helpers ----------------
 def new_doc(font='Calibri'):
     doc = Document()
@@ -242,14 +284,22 @@ def bullet(doc, text, size=9.5):
     return p
 
 
-def header(doc, headline, rules=True):
+def contact_line(lang="en"):
+    """The letterhead contact line, with the location in the letter's language."""
+    if lang != "it" or os.environ.get("CV_CONTACT"):
+        return CONTACT_LINE
+    import i18n
+    return "  |  ".join(x for x in (i18n.place_it(_LOCATION), _PHONE, _EMAIL) if x)
+
+
+def header(doc, headline, rules=True, lang="en"):
     p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(0)
     r = p.add_run(NAME.upper()); r.bold = True; r.font.size = Pt(18); r.font.color.rgb = DARK
     if headline:
         p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(0)
         r = p.add_run(headline); r.font.size = Pt(10.5); r.font.color.rgb = ACCENT
     p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(1)
-    r = p.add_run(CONTACT_LINE); r.font.size = Pt(8.5); r.font.color.rgb = GREY
+    r = p.add_run(contact_line(lang)); r.font.size = Pt(8.5); r.font.color.rgb = GREY
     p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(2)
     r = p.add_run(LINKS_LINE); r.font.size = Pt(8.5); r.font.color.rgb = GREY
     if rules:
@@ -533,22 +583,40 @@ def render_cv(role):
     path = os.path.join(OUT, CV_PREFIX + "_CV_" + role["key"] + ".docx")
     doc.save(path); print("wrote", path)
 
+def letter_paragraphs(text):
+    """Split letter prose on blank lines into paragraphs (single newlines join).
+    A list is taken as one paragraph per item."""
+    if isinstance(text, (list, tuple)):
+        text = "\n\n".join(str(t or "") for t in text)
+    paras = re.split(r"\n\s*\n", str(text or ""))
+    return [" ".join(p.split()) for p in paras if p.strip()]
+
+
 def render_motivation(role):
+    import i18n
     role = canonical.normalize_data(role)          # canonical facts before rendering
+    lang = i18n.norm(role.get("lang"))
+    L = i18n.LETTER[lang]
     doc = new_doc()
-    header(doc, role["headline"])
-    body(doc, LETTER_DATE, size=9.5, color=GREY, space_after=6)
+    header(doc, role["headline"], lang=lang)
+    body(doc, _letter_date(lang), size=9.5, color=GREY, space_after=6)
     recipient = role.get("recipient", "")
     if recipient:
-        body(doc, "To: " + recipient, size=9.5, space_after=2)
-    body(doc, "Subject: Application for " + role["title"], size=10, bold=True, space_after=6)
-    salutation = role.get("salutation", "Dear hiring team,")
+        body(doc, L["to"] + " " + recipient, size=9.5, space_after=2)
+    body(doc, L["subject"] + " " + role["title"], size=10, bold=True, space_after=6)
+    salutation = role.get("salutation", L["salutation"])
     body(doc, salutation, size=9.5, space_after=6)
     body(doc, role["opening"], space_after=6)
-    body(doc, role["fit"], space_after=6)
-    body(doc, practical_text(role), space_after=6)
-    body(doc, "I would welcome a conversation about the role and where I can add the most value. Thank you for your time and consideration.", space_after=10)
-    body(doc, "Best regards,", space_after=2)
+    # "fit" may hold several paragraphs separated by a blank line (docs/COVER-LETTER.md).
+    for para in letter_paragraphs(role["fit"]):
+        body(doc, para, space_after=6)
+    if role.get("practical", True):
+        body(doc, practical_text(role), space_after=6)
+    note = closing_note(role)
+    body(doc, str(role.get("close") or "").strip() or L["close"], space_after=6 if note else 10)
+    if note:
+        body(doc, note, space_after=10)
+    body(doc, L["closing"], space_after=2)
     body(doc, NAME, bold=True, space_after=0)
     body(doc, MOTIVATION_CONTACT, size=8.5, color=GREY, space_after=0)
     path = os.path.join(OUT, CV_PREFIX + "_Motivation_" + role["key"] + ".docx")

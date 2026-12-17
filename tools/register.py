@@ -18,7 +18,6 @@ Usage:
 import argparse
 import contextlib
 import csv
-import fcntl
 import json
 import os
 import re
@@ -119,12 +118,39 @@ def locked():
     """Exclusive cross-process lock so parallel agents cannot interleave a
     read-modify-write of the register (or clobber each other's writes)."""
     os.makedirs(os.path.dirname(LOCK_PATH), exist_ok=True)
-    with open(LOCK_PATH, "w") as lf:
-        fcntl.flock(lf, fcntl.LOCK_EX)
+    with open(LOCK_PATH, "a+", encoding="utf-8") as lf:
+        _lock(lf)
         try:
             yield
         finally:
-            fcntl.flock(lf, fcntl.LOCK_UN)
+            _unlock(lf)
+
+
+if os.name == "nt":
+    import msvcrt
+    import time
+
+    def _lock(fh):
+        """Blocking exclusive lock on the first byte (msvcrt has no flock)."""
+        fh.seek(0)
+        while True:
+            try:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                return
+            except OSError:      # LK_LOCK gives up after ~10s; keep waiting
+                time.sleep(0.1)
+
+    def _unlock(fh):
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock(fh):
+        fcntl.flock(fh, fcntl.LOCK_EX)
+
+    def _unlock(fh):
+        fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 def save(rows):
@@ -197,7 +223,7 @@ def jd_path(company, role, key=""):
 LIVE_JD_STATUSES = ("PREPARED", "SUBMITTED", "INTERVIEW", "IN_PROGRESS")
 
 
-def _jd_guard(company, role, status):
+def _jd_guard(company, role, status, key=""):
     """A live role must have a real advert, not just a recruiter email.
 
     This closes the hole that let email_opportunities.py record a lead as
@@ -215,7 +241,7 @@ def _jd_guard(company, role, status):
     # The row key can differ from the generated company-role key (LinkedIn and
     # imported roles keep their source key). Look under both, or a real saved
     # advert is invisible to this guard.
-    path = jd_path(company, role, key=(existing or {}).get("key", ""))
+    path = jd_path(company, role, key=key or (existing or {}).get("key", ""))
     if path and JD.has_spec_at(path):
         return
     raise ValueError(
@@ -287,7 +313,7 @@ def upsert(company, role, status, day="", ats="", letter="", notes="", employmen
     """Insert or update the single row for (company, role). Returns the row."""
     _prepared_guard(company, role, status, repost)
     _submitted_guard(company, role, status, notes)
-    _jd_guard(company, role, status)
+    _jd_guard(company, role, status, key)
     with locked():
         rows = load()
         k = _key(company, role)
@@ -935,6 +961,7 @@ def main():
     ap.add_argument("--delete", action="store_true")
     ap.add_argument("--company", default="")
     ap.add_argument("--role", default="")
+    ap.add_argument("--key", default="", help="with --set: the role's queue key (its one identity)")
     ap.add_argument("--date", default="")
     ap.add_argument("--ats", default="")
     ap.add_argument("--letter", default="")
@@ -965,7 +992,7 @@ def main():
         try:
             row = upsert(args.company, args.role, args.status.upper(), args.date, args.ats,
                          args.letter, args.notes, args.employment, args.action,
-                         repost=args.repost)
+                         key=args.key, repost=args.repost)
         except ValueError as exc:
             print(f"refused: {exc}", file=sys.stderr)
             sys.exit(1)

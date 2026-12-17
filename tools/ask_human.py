@@ -50,14 +50,14 @@ def notify(reason: str, detail: str) -> None:
     marker = os.path.join(ROOT, "state", "human", "last-notify.json")
     now = time.time()
     try:
-        prev = json.load(open(marker))
+        prev = json.load(open(marker, encoding="utf-8"))
     except Exception:
         prev = {}
     if prev.get("reason") == reason and now - float(prev.get("ts") or 0) < 120:
         return
     try:
         os.makedirs(os.path.dirname(marker), exist_ok=True)
-        json.dump({"reason": reason, "ts": now}, open(marker, "w"))
+        json.dump({"reason": reason, "ts": now}, open(marker, "w", encoding="utf-8"))
     except Exception:
         pass
     try:
@@ -137,7 +137,10 @@ def ask_tty(reason: str, detail: str, mode: str = "code") -> dict:
         prompt = ("  approve it in your phone/app, then type 'done' (blank to cancel): "
                   if mode == "approve" else
                   "  enter the code (or 'done'), blank to cancel: ")
-        answer = input(prompt).strip()
+        # The prompt goes to stderr: stdout carries only the JSON result, which
+        # callers parse (input(prompt) would put the prompt on stdout).
+        print(prompt, end="", file=sys.stderr, flush=True)
+        answer = input().strip()
     except (EOFError, KeyboardInterrupt):
         answer = ""
     return {"ok": bool(answer), "answer": answer, "timeout": not answer}

@@ -224,7 +224,7 @@ def _tracked_paths() -> set:
         return set()
     try:
         out = subprocess.run(["git", "ls-files", "-z", "state"], cwd=ROOT,
-                             capture_output=True, text=True, timeout=30).stdout
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return set()
     return {os.path.join(ROOT, p) for p in out.split("\0") if p}

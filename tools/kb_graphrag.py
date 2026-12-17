@@ -23,6 +23,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stateio
+import sysbin
+import winproc
 import sensitive as SENS
 import canonical
 
@@ -39,9 +41,7 @@ try:
 except Exception:
     pass
 
-GRAPHRAG = os.environ.get("GRAPHRAG_BIN") or (
-    os.path.join(ROOT, ".venv-graphrag", "bin", "graphrag")
-    if os.path.exists(os.path.join(ROOT, ".venv-graphrag", "bin", "graphrag")) else "graphrag")
+GRAPHRAG = os.environ.get("GRAPHRAG_BIN") or sysbin.venv_exe("graphrag") or "graphrag"
 CFG = os.path.join(ROOT, "kb", "graphrag")
 EMB_URL = os.environ.get("EMBEDDINGS_URL", "http://127.0.0.1:11435")
 
@@ -204,7 +204,7 @@ def check_backends() -> int:
     except Exception as e:
         print(f"embeddings backend DOWN ({EMB_URL}): {e}"); ok = False
     try:
-        r = subprocess.run([GRAPHRAG, "--help"], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([GRAPHRAG, "--help"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         print("graphrag CLI OK" if r.returncode == 0 else "graphrag CLI problem")
     except Exception as e:
         print(f"graphrag CLI missing: {e}"); ok = False
@@ -221,7 +221,7 @@ def ensure_embeddings() -> None:
         pass
     script = os.path.join(ROOT, "tools", "embeddings.sh")
     if os.path.exists(script):
-        subprocess.run(["bash", script], capture_output=True, text=True)
+        subprocess.run(winproc.command(["bash", script]), capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def main() -> int:
@@ -240,7 +240,7 @@ def main() -> int:
         return check_backends()
 
     stateio.ensure_paths(args.jd, args.out)
-    jd = open(args.jd).read() if args.jd else (args.text or "")
+    jd = open(args.jd, encoding="utf-8").read() if args.jd else (args.text or "")
     if not jd.strip():
         print("provide --jd or --text", file=sys.stderr)
         return 2
@@ -261,10 +261,29 @@ def main() -> int:
     query = f"{INSTR}\n\n---\nROLE / JOB DESCRIPTION:\n{jd_query}"
 
     def run_method(method):
+        # Application-level spend limit: refuse to start a query the budget
+        # cannot cover, and log the (estimated) usage of each one that runs.
+        import api_budget
+        model = os.environ.get("GRAPHRAG_CHAT_MODEL", "gpt-4o-mini")
+        try:
+            # retrieval adds graph context to the prompt: ~8k tokens on top of the query
+            in_tok = api_budget.count_tokens(query, model) + 8000
+            api_budget.allow(f"query:{method}", api_budget.cost(model, in_tok, 1500))
+        except api_budget.BudgetExceeded as exc:
+            return "", str(exc)
+        except (KeyError, Exception) as exc:   # no price/budget configured: do not block
+            in_tok = 0
+            print(f"budget not checked: {exc}", file=sys.stderr)
         cmd = [GRAPHRAG, "query", "--root", CFG, "--method", method, query]
         if args.community_level is not None:
             cmd[cmd.index("--method") + 2:cmd.index("--method") + 2] = ["--community-level", str(args.community_level)]
-        p = subprocess.run(cmd, capture_output=True, text=True)
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if in_tok:
+            try:
+                api_budget.record(f"query:{method}", model, in_tok,
+                                  api_budget.count_tokens(p.stdout or "", model), estimated=True)
+            except Exception:
+                pass
         if p.returncode != 0:
             return "", (p.stderr or "query failed")[-1500:]
         return _clean(p.stdout), ""

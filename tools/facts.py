@@ -25,11 +25,13 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CONFIG_DIR = os.path.join(ROOT, "config")
+CONFIG_DIR = os.environ.get("JOBSQUIRREL_CONFIG_DIR") or os.path.join(ROOT, "config")
 
-PRESENT = re.compile(r"\b(currently|still|now|nowadays|at present|today|"
-                     r"am building|am running|am leading|i run|i build|i lead|i work on)\b", re.I)
-PROPER = re.compile(r"\b[A-Z][a-zA-Z]{2,}(?:\.org|\.com|\.net)?\b")
+import i18n
+# Present-tense markers in English and Italian (tools/i18n.py).
+PRESENT = re.compile(r"\b(" + "|".join(i18n.PRESENT[l] for l in i18n.LANGS) + r")\b", re.I)
+CURRENT = re.compile(r"\b(" + i18n.CURRENT_DATE_WORDS + r")\b", re.I)
+PROPER = re.compile(r"\b[A-ZÀ-Ý][a-zA-Zà-ÿ]{2,}(?:\.org|\.com|\.net)?\b")
 
 # Generic words (months, role words, common tech and frameworks) that are not
 # treated as past-work proper nouns. No person-, employer- or country-specific
@@ -46,7 +48,10 @@ Kubernetes Terraform Prometheus Grafana Postgres PostgreSQL MySQL MongoDB Redis
 Claude GitHub Copilot LangChain MCP RAG LLM NLP BERT GAN GANs OWL LSID ISO GDPR
 NIS2 DORA IAM IDAM SSO SAML SIEM API APIs REST GraphQL ScyllaDB Cassandra
 React Svelte Node Helm ArgoCD Jenkins Ansible Bash SaaS
-C# BSc MSc""".split())
+C# BSc MSc
+Analysis Analytics Forecasting Monitoring Investigation Agent Agents Server Copilot
+Network Pipeline Dashboard Model Models Series Time System Multi Accident Accidents
+Analisi Sistema Sistemi Progetto Progettazione Sviluppo Rete Supporto Decisionale""".split())
 
 
 def config_path(name, ext):
@@ -63,7 +68,26 @@ def load_cv():
     if not path:
         return {}
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+        data = json.load(fh)
+    import cvdata   # schema 2 (facts + wording) -> the flat view, both languages' text
+    if not cvdata.is_structured(data):
+        return data
+    view = cvdata.legacy(data, "en")
+    it = cvdata.legacy(data, "it")
+    for e_en, e_it in zip(view["experience"], it["experience"]):
+        e_en["extras"] = {f"it{i}": b for i, b in enumerate(e_it["bullets"])}
+    for k in ("education", "certifications", "languages", "skills"):
+        view[k] = list(view.get(k) or []) + [x for x in (it.get(k) or []) if x not in (view.get(k) or [])]
+    # Full project wording and section headings belong to the corpus (claim support),
+    # but only project NAMES feed the named-project terms below.
+    import i18n
+    view["project_text"] = [str(p) for p in cvdata.legacy(data, "en")["projects"] + it["projects"]] + \
+        [cvdata.pick(data.get(k), lang) for k in ("profile", "headline", "tagline") for lang in cvdata.LANGS]
+    view["headings"] = [h for lang in i18n.LANGS for h in i18n.HEADINGS[lang].values()]
+    # project NAMES only: load() treats capitalised project words as named projects
+    view["projects"] = [cvdata.pick(p.get("name"), lang)
+                        for p in cvdata.facts(data).get("projects", []) for lang in cvdata.LANGS]
+    return view
 
 
 def _flatten(value):
@@ -98,7 +122,7 @@ def load():
             continue
         org = str(e.get("employer") or e.get("org") or "")
         dates = str(e.get("dates", ""))
-        current = "present" in dates.lower()
+        current = bool(CURRENT.search(dates))
         experiences.append({"org": org, "dates": dates, "current": current,
                             "title": str(e.get("title", ""))})
         bullets = " ".join(str(b) for b in (e.get("bullets") or []))
@@ -128,6 +152,12 @@ def load():
 
     corpus = (past_bullets_text + " " + " ".join(current_bullets) + " "
               + " ".join(str(p) for p in projects) + " "
+              + " ".join(str(x) for k in ("education", "certifications", "languages", "skills",
+                                          "project_text", "headings")
+                         for x in (cv.get(k) or [])) + " "
+              + " ".join(str(x) for x in ((cv.get("sidebar") or {}).get("leadership") or [])) + " "
+              + " ".join(f"{e.get('title', '')} {e.get('location', '')}" for e in cv.get("experience", []) or []
+                         if isinstance(e, dict)) + " "
               + " ".join(str(e.get("employer", "")) for e in cv.get("experience", []) or []
                          if isinstance(e, dict))).lower()
     facts = {

@@ -47,7 +47,7 @@ def health(port: int) -> bool:
 
 def stop_server(port: int) -> None:
     """Stop whatever server owns this port, so the profile lock is free."""
-    out = subprocess.run(["ss", "-ltnp"], capture_output=True, text=True).stdout
+    out = subprocess.run(["ss", "-ltnp"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     for line in out.splitlines():
         if f":{port} " in line and "pid=" in line:
             pid = line.split("pid=")[1].split(",")[0]
@@ -63,7 +63,7 @@ def stop_server(port: int) -> None:
 
 def start_headful(port: int, profile: str) -> subprocess.Popen:
     os.makedirs(profile, exist_ok=True)
-    log = open(os.path.join(ROOT, "state", "logs", f"camoufox_headful_{port}.log"), "a")
+    log = open(os.path.join(ROOT, "state", "logs", f"camoufox_headful_{port}.log"), "a", encoding="utf-8")
     p = subprocess.Popen([sys.executable, SERVER, "--port", str(port),
                           "--headful", "--profile", profile],
                          cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
@@ -118,7 +118,7 @@ def main() -> int:
                         "--mode", "approve", "--reason", a.reason,
                         "--detail", a.detail or f"sign in in the visible Camoufox window (port {a.port}), then press done",
                         "--timeout", str(a.timeout)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = (r.stdout or "").strip().splitlines()
     try:
         answer = json.loads(out[-1]) if out else {}

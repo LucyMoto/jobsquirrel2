@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Stand-in for `python3` where none exists (Windows ships python.exe only). It is
+# last on PATH (see tools/pyenv.sh), so a real python3 always wins.
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pyenv.sh"
+case "$PY" in */compat/python3|"") echo "python3: no Python interpreter found" >&2; exit 127 ;; esac
+exec "$PY" "$@"
